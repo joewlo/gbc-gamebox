@@ -1,0 +1,267 @@
+#include <gb/gb.h>
+#include <gb/cgb.h>
+#include <string.h>
+#include "bank0.h"
+#include "tiles.h"
+#include "render.h"
+#include "tetris.h"
+#include "g2048.h"
+#include "audio.h"
+#include "game.h"
+
+uint16_t cur_bg_pal[32];
+uint16_t cur_rail_beat_pal[4];
+uint16_t cur_well_beat_pal[4];
+uint16_t cur_obj_pal[24];
+char     cur_skin_name[11];
+char     cur_skin_sub[15];
+uint8_t  cur_skin_bpm = 124;
+uint8_t  loaded_skin_id = 0xFF;
+
+/* Smooth real-time RGB555 Skin & Track Morph state! */
+uint8_t         morph_active = 0;
+static uint8_t  morph_target = 0;
+static uint8_t  morph_metallic = 0;
+static uint8_t  morph_step = 0;
+static uint8_t  morph_div = 0;
+static uint16_t morph_from_bg[32];
+static uint16_t morph_to_bg[32];
+static uint16_t morph_blend_bg[32];
+
+static uint8_t last_beat_lit = 0xFF;
+static uint8_t last_flash_lit = 0xFF;
+
+/* 7 standard tetrominoes x 4 rotations in Bank 0 for zero-cost access from Bank 1 & Bank 4 */
+static const uint8_t TET_SHAPES[7][4][4] = {
+    { { (1<<2)|0, (1<<2)|1, (1<<2)|2, (1<<2)|3 }, { (0<<2)|2, (1<<2)|2, (2<<2)|2, (3<<2)|2 },
+      { (2<<2)|0, (2<<2)|1, (2<<2)|2, (2<<2)|3 }, { (0<<2)|1, (1<<2)|1, (2<<2)|1, (3<<2)|1 } },
+    { { (0<<2)|1, (0<<2)|2, (1<<2)|1, (1<<2)|2 }, { (0<<2)|1, (0<<2)|2, (1<<2)|1, (1<<2)|2 },
+      { (0<<2)|1, (0<<2)|2, (1<<2)|1, (1<<2)|2 }, { (0<<2)|1, (0<<2)|2, (1<<2)|1, (1<<2)|2 } },
+    { { (0<<2)|1, (1<<2)|0, (1<<2)|1, (1<<2)|2 }, { (0<<2)|1, (1<<2)|1, (1<<2)|2, (2<<2)|1 },
+      { (1<<2)|0, (1<<2)|1, (1<<2)|2, (2<<2)|1 }, { (0<<2)|1, (1<<2)|0, (1<<2)|1, (2<<2)|1 } },
+    { { (0<<2)|1, (0<<2)|2, (1<<2)|0, (1<<2)|1 }, { (0<<2)|1, (1<<2)|1, (1<<2)|2, (2<<2)|2 },
+      { (1<<2)|1, (1<<2)|2, (2<<2)|0, (2<<2)|1 }, { (0<<2)|0, (1<<2)|0, (1<<2)|1, (2<<2)|1 } },
+    { { (0<<2)|0, (0<<2)|1, (1<<2)|1, (1<<2)|2 }, { (0<<2)|2, (1<<2)|1, (1<<2)|2, (2<<2)|1 },
+      { (1<<2)|0, (1<<2)|1, (2<<2)|1, (2<<2)|2 }, { (0<<2)|1, (1<<2)|0, (1<<2)|1, (2<<2)|0 } },
+    { { (0<<2)|0, (1<<2)|0, (1<<2)|1, (1<<2)|2 }, { (0<<2)|1, (0<<2)|2, (1<<2)|1, (2<<2)|1 },
+      { (1<<2)|0, (1<<2)|1, (1<<2)|2, (2<<2)|2 }, { (0<<2)|1, (1<<2)|1, (2<<2)|0, (2<<2)|1 } },
+    { { (0<<2)|2, (1<<2)|0, (1<<2)|1, (1<<2)|2 }, { (0<<2)|1, (1<<2)|1, (2<<2)|1, (2<<2)|2 },
+      { (1<<2)|0, (1<<2)|1, (1<<2)|2, (2<<2)|0 }, { (0<<2)|0, (0<<2)|1, (1<<2)|1, (2<<2)|1 } },
+};
+
+void bank0_tet_get_cells(uint8_t shape, uint8_t rot, int8_t out_x[4], int8_t out_y[4]) {
+    const uint8_t *d = TET_SHAPES[shape][rot & 3];
+    out_x[0] = (int8_t)(d[0] & 3); out_y[0] = (int8_t)(d[0] >> 2);
+    out_x[1] = (int8_t)(d[1] & 3); out_y[1] = (int8_t)(d[1] >> 2);
+    out_x[2] = (int8_t)(d[2] & 3); out_y[2] = (int8_t)(d[2] >> 2);
+    out_x[3] = (int8_t)(d[3] & 3); out_y[3] = (int8_t)(d[3] >> 2);
+}
+
+void bank0_load_base_assets(void) {
+    uint8_t saved = _current_bank;
+    SWITCH_ROM(ASSETS_BANK);
+    set_bkg_data(0, BASE_TILE_COUNT, base_bg_tiles);
+    set_sprite_data(SHARED_SPRITE_START, SHARED_SPRITE_COUNT, shared_spr_tiles);
+    SWITCH_ROM(saved);
+}
+
+void bank0_load_skin(uint8_t skin_id) {
+    if (skin_id >= NUM_SKINS) skin_id = 0;
+    loaded_skin_id = skin_id;
+    morph_active = 0;
+
+    uint8_t saved = _current_bank;
+    SWITCH_ROM(ASSETS_BANK);
+
+    set_bkg_data(SKIN_TILE_START, SKIN_TILE_COUNT, skin_bg_tiles[skin_id]);
+    set_sprite_data(0, 4, skin_obj_tiles[skin_id]);
+
+    memcpy(cur_bg_pal, skin_bg_palettes[skin_id], sizeof(cur_bg_pal));
+    memcpy(cur_rail_beat_pal, skin_rail_beat_pal[skin_id], sizeof(cur_rail_beat_pal));
+    memcpy(cur_well_beat_pal, skin_well_beat_pal[skin_id], sizeof(cur_well_beat_pal));
+    memcpy(cur_obj_pal, skin_obj_palettes[skin_id], sizeof(cur_obj_pal));
+    memcpy(cur_skin_name, skin_names[skin_id], sizeof(cur_skin_name));
+    memcpy(cur_skin_sub, skin_subtitles[skin_id], sizeof(cur_skin_sub));
+    cur_skin_bpm = skin_bpms[skin_id];
+
+    SWITCH_ROM(saved);
+
+    if (_cpu == CGB_TYPE) {
+        set_bkg_palette(0, 8, cur_bg_pal);
+        set_sprite_palette(0, 6, cur_obj_pal);
+    }
+    last_beat_lit = 0xFF;
+    last_flash_lit = 0xFF;
+}
+
+void bank0_load_tetris_palettes(void) {
+    if (_cpu != CGB_TYPE) return;
+
+    uint16_t silv[4], gold[4], tobj[24];
+    uint8_t saved = _current_bank;
+    SWITCH_ROM(ASSETS_BANK);
+    memcpy(silv, metallic_silver_pal, sizeof(silv));
+    memcpy(gold, metallic_gold_pal, sizeof(gold));
+    memcpy(tobj, tetris_obj_palettes, sizeof(tobj));
+    SWITCH_ROM(saved);
+
+    memcpy(&cur_bg_pal[PAL_MARK_A * 4], silv, sizeof(silv));
+    memcpy(&cur_bg_pal[PAL_MARK_B * 4], gold, sizeof(gold));
+    set_bkg_palette(PAL_MARK_A, 1, silv);
+    set_bkg_palette(PAL_MARK_B, 1, gold);
+    set_sprite_palette(0, 6, tobj);
+}
+
+/* Begin an 8-step smooth RGB555 crossfade into target_skin, then beat-drop into its track! */
+void bank0_start_skin_morph(uint8_t target_skin, uint8_t use_metallic_pals) {
+    if (target_skin >= NUM_SKINS) target_skin = 0;
+    morph_target   = target_skin;
+    morph_metallic = use_metallic_pals;
+    morph_step     = 0;
+    morph_div      = 0;
+
+    memcpy(morph_from_bg, cur_bg_pal, sizeof(morph_from_bg));
+
+    uint8_t saved = _current_bank;
+    SWITCH_ROM(ASSETS_BANK);
+    memcpy(morph_to_bg, skin_bg_palettes[target_skin], sizeof(morph_to_bg));
+    if (use_metallic_pals) {
+        memcpy(&morph_to_bg[PAL_MARK_A * 4], metallic_silver_pal, 8);
+        memcpy(&morph_to_bg[PAL_MARK_B * 4], metallic_gold_pal,   8);
+    }
+    SWITCH_ROM(saved);
+
+    morph_active = 1;
+    sfx_skin_change();
+}
+
+static uint16_t blend_rgb555(uint16_t c0, uint16_t c1, uint8_t step) {
+    int16_t r0 = (int16_t)(c0 & 0x1F),        r1 = (int16_t)(c1 & 0x1F);
+    int16_t g0 = (int16_t)((c0 >> 5) & 0x1F), g1 = (int16_t)((c1 >> 5) & 0x1F);
+    int16_t b0 = (int16_t)((c0 >> 10) & 0x1F),b1 = (int16_t)((c1 >> 10) & 0x1F);
+    uint16_t r = (uint16_t)(r0 + (((r1 - r0) * (int16_t)step) >> 3));
+    uint16_t g = (uint16_t)(g0 + (((g1 - g0) * (int16_t)step) >> 3));
+    uint16_t b = (uint16_t)(b0 + (((b1 - b0) * (int16_t)step) >> 3));
+    return (uint16_t)(r | (g << 5) | (b << 10));
+}
+
+void bank0_update_skin_morph(void) {
+    if (!morph_active) return;
+
+    morph_div++;
+    if (morph_div < 3) return; /* 3 frames per step -> smooth 24-frame (0.4s) crossfade! */
+    morph_div = 0;
+    morph_step++;
+
+    if (morph_step < 8) {
+        /* Interpolate all 32 BG colors smoothly in RGB555! */
+        for (uint8_t i = 0; i < 32; i++) {
+            morph_blend_bg[i] = blend_rgb555(morph_from_bg[i], morph_to_bg[i], morph_step);
+        }
+        if (_cpu == CGB_TYPE) {
+            set_bkg_palette(0, 8, morph_blend_bg);
+        }
+        /* Midpoint (step 4): seamlessly hot-swap the new skin's VRAM tile art! */
+        if (morph_step == 4) {
+            uint8_t saved = _current_bank;
+            SWITCH_ROM(ASSETS_BANK);
+            set_bkg_data(SKIN_TILE_START, SKIN_TILE_COUNT, skin_bg_tiles[morph_target]);
+            set_sprite_data(0, 4, skin_obj_tiles[morph_target]);
+            SWITCH_ROM(saved);
+        }
+    } else {
+        /* Morph complete -> lock in final skin palettes & drop right into the new track! */
+        uint8_t target = morph_target;
+        uint8_t use_m  = morph_metallic;
+        cur_skin = target;
+        bank0_load_skin(target);
+        if (use_m) bank0_load_tetris_palettes();
+        audio_play_song(target);
+        hud_dirty = 1;
+    }
+}
+
+void bank0_apply_beat_palettes(uint8_t beat_pulse, uint8_t flash_timer) {
+    if (_cpu != CGB_TYPE || morph_active) return;
+
+    uint8_t beat_lit = (beat_pulse >= 5) ? 1 : 0;
+    uint8_t flash_lit = (flash_timer > 0) ? 1 : 0;
+
+    if (flash_lit != last_flash_lit) {
+        last_flash_lit = flash_lit;
+        if (flash_lit) {
+            set_bkg_palette(PAL_WELL, 1, cur_well_beat_pal);
+            set_bkg_palette(PAL_RAIL, 1, cur_rail_beat_pal);
+        } else {
+            set_bkg_palette(PAL_WELL, 1, &cur_bg_pal[PAL_WELL * 4]);
+            set_bkg_palette(PAL_RAIL, 1, &cur_bg_pal[PAL_RAIL * 4]);
+            last_beat_lit = 0;
+        }
+        return;
+    }
+
+    if (flash_lit) return;
+
+    if (beat_lit != last_beat_lit) {
+        last_beat_lit = beat_lit;
+        if (beat_lit) {
+            set_bkg_palette(PAL_RAIL, 1, cur_rail_beat_pal);
+            set_bkg_palette(PAL_WELL, 1, cur_well_beat_pal);
+        } else {
+            set_bkg_palette(PAL_RAIL, 1, &cur_bg_pal[PAL_RAIL * 4]);
+            set_bkg_palette(PAL_WELL, 1, &cur_bg_pal[PAL_WELL * 4]);
+        }
+    }
+}
+
+void bank0_get_skin_info(uint8_t skin_id, char *name_out, char *sub_out, uint8_t *bpm_out) {
+    if (skin_id >= NUM_SKINS) skin_id = 0;
+    uint8_t saved = _current_bank;
+    SWITCH_ROM(ASSETS_BANK);
+    if (name_out) memcpy(name_out, skin_names[skin_id], 11);
+    if (sub_out)  memcpy(sub_out, skin_subtitles[skin_id], 15);
+    if (bpm_out)  *bpm_out = skin_bpms[skin_id];
+    SWITCH_ROM(saved);
+}
+
+void call_render_init_screen(uint8_t state) {
+    uint8_t saved = _current_bank;
+    SWITCH_ROM(RENDER_BANK);
+    render_init_screen(state);
+    SWITCH_ROM(saved);
+}
+
+void call_render_frame(void) {
+    uint8_t saved = _current_bank;
+    SWITCH_ROM(RENDER_BANK);
+    render_frame();
+    SWITCH_ROM(saved);
+}
+
+void call_tetris_start(uint8_t start_skin) {
+    uint8_t saved = _current_bank;
+    SWITCH_ROM(TETRIS_BANK);
+    tetris_start(start_skin);
+    SWITCH_ROM(saved);
+}
+
+void call_tetris_update(uint8_t joy, uint8_t joy_pressed) {
+    uint8_t saved = _current_bank;
+    SWITCH_ROM(TETRIS_BANK);
+    tetris_update(joy, joy_pressed);
+    SWITCH_ROM(saved);
+}
+
+void call_g2048_start(uint8_t start_skin) {
+    uint8_t saved = _current_bank;
+    SWITCH_ROM(G2048_BANK);
+    g2048_start(start_skin);
+    SWITCH_ROM(saved);
+}
+
+void call_g2048_update(uint8_t joy_pressed) {
+    uint8_t saved = _current_bank;
+    SWITCH_ROM(G2048_BANK);
+    g2048_update(joy_pressed);
+    SWITCH_ROM(saved);
+}

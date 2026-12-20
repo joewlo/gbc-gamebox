@@ -1,0 +1,18 @@
+# Build artifacts & local emulator saves
+build/
+*.sav
+*.ram
+*.rtc
+*.state
+*.gbstate.json
+
+# Generated C sources (rebuilt automatically by Makefile)
+src/tiles.h
+src/tiles_data.c
+src/songs.h
+src/songs_data.c
+
+# Python & OS clutter
+__pycache__/
+*.py[cod]
+.DS_Store
