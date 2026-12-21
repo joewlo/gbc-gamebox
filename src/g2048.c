@@ -60,6 +60,8 @@ static void g2048_spawn_sparkle_px(uint8_t sx, uint8_t sy, uint8_t dur) {
         if (sparkles[i].timer == 0) {
             sparkles[i].x = sx;
             sparkles[i].y = sy;
+            sparkles[i].vx = 0;
+            sparkles[i].vy = 0;
             sparkles[i].timer = dur;
             return;
         }

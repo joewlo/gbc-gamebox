@@ -781,12 +781,28 @@ static void redraw_tetris_board(void) {
             if (t == TET_EMPTY) {
                 tile = TILE_WELL_EMPTY;
                 pal  = PAL_WELL;
-            } else if (t == TET_CELL_GOLD) {
+            } else if (t == TET_CELL_GOLD || t == TET_CELL_SILVER) {
                 tile = tet_cube_tile(r, c, prow[c]);
-                pal  = PAL_MARK_B; /* Metallic 24K Gold! */
-            } else if (t == TET_CELL_SILVER) {
-                tile = tet_cube_tile(r, c, prow[c]);
-                pal  = PAL_MARK_A; /* Metallic Silver! */
+                pal  = (t == TET_CELL_GOLD) ? PAL_MARK_B : PAL_MARK_A;
+
+                /* Cinematic 24-frame Forging Ignition -> Diagonal Sheen Sweep Animation! */
+                if (tet_forge_tm > 8 &&
+                    r >= tet_forge_r && r < (uint8_t)(tet_forge_r + 4) &&
+                    c >= tet_forge_c && c < (uint8_t)(tet_forge_c + 4)) {
+                    if (tet_forge_tm >= 18) {
+                        /* Phase 1: Blazing white-hot fusion ignition! */
+                        tile = (tet_forge_tm & 2) ? TILE_SWEPT_A : tile;
+                        pal  = PAL_FLASH;
+                    } else {
+                        /* Phase 2: Diagonal metallic sheen wave sweeping top-left -> bottom-right! */
+                        uint8_t diag = (uint8_t)((r - tet_forge_r) + (c - tet_forge_c)); /* 0..6 */
+                        uint8_t wave = (uint8_t)(17 - tet_forge_tm); /* 0..8 */
+                        if (diag == wave || (diag + 1) == wave) {
+                            pal  = PAL_FLASH;
+                            tile = TILE_SWEPT_A;
+                        }
+                    }
+                }
             } else {
                 uint8_t shape = (uint8_t)(t - 1);
                 tile = (shape == 0 || shape == 1 || shape == 5) ? TILE_TET_A : TILE_TET_B;
@@ -795,6 +811,38 @@ static void redraw_tetris_board(void) {
             if (vtrow[c] != tile || vprow[c] != pal) {
                 vtrow[c] = tile;
                 vprow[c] = pal;
+                put_tile((uint8_t)(TET_ORIGIN_X + c), sy, tile, pal);
+            }
+        }
+    }
+}
+
+/* Fast 16-cell-only updater for the 4x4 Silver/Gold Cube Forge Sheen Sweep (keeps 60fps locked!) */
+static void redraw_tetris_forge_box(void) {
+    if (tet_forge_tm <= 8) return;
+    for (uint8_t dr = 0; dr < 4; dr++) {
+        uint8_t r = (uint8_t)(tet_forge_r + dr);
+        uint8_t sy = (uint8_t)(TET_ORIGIN_Y + r);
+        for (uint8_t dc = 0; dc < 4; dc++) {
+            uint8_t c = (uint8_t)(tet_forge_c + dc);
+            uint8_t t = tet_type[r][c];
+            if (t != TET_CELL_GOLD && t != TET_CELL_SILVER) continue;
+            uint8_t tile = tet_cube_tile(r, c, tet_pid[r][c]);
+            uint8_t pal  = (t == TET_CELL_GOLD) ? PAL_MARK_B : PAL_MARK_A;
+            if (tet_forge_tm >= 18) {
+                tile = (tet_forge_tm & 2) ? TILE_SWEPT_A : tile;
+                pal  = PAL_FLASH;
+            } else {
+                uint8_t diag = (uint8_t)(dr + dc);
+                uint8_t wave = (uint8_t)(17 - tet_forge_tm);
+                if (diag == wave || (diag + 1) == wave) {
+                    pal  = PAL_FLASH;
+                    tile = TILE_SWEPT_A;
+                }
+            }
+            if (vis_tet_t[r][c] != tile || vis_tet_p[r][c] != pal) {
+                vis_tet_t[r][c] = tile;
+                vis_tet_p[r][c] = pal;
                 put_tile((uint8_t)(TET_ORIGIN_X + c), sy, tile, pal);
             }
         }
@@ -1321,6 +1369,8 @@ void render_frame(void) {
             if (tet_board_dirty) {
                 redraw_tetris_board();
                 tet_board_dirty = 0;
+            } else if (tet_forge_tm > 8) {
+                redraw_tetris_forge_box();
             }
             if (hud_dirty || tet_side_dirty) {
                 redraw_tetris_hud_and_side();

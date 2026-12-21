@@ -101,6 +101,8 @@ static void spawn_sparkle(uint8_t col, uint8_t row) {
         if (sparkles[i].timer == 0) {
             sparkles[i].x = (uint8_t)((WELL_TILE_X + col) * 8 + 8);
             sparkles[i].y = (uint8_t)((WELL_TILE_Y + row) * 8 + 16);
+            sparkles[i].vx = 0;
+            sparkles[i].vy = -1;
             sparkles[i].timer = 14;
             return;
         }

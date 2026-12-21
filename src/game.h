@@ -40,11 +40,13 @@
 #define MODE_CUBE_TETRIS  3
 #define MODE_2048         4
 
-/* Sparkle particles */
+/* Sparkle particles (with smooth 60fps outward velocity!) */
 #define MAX_SPARKLES 8
 typedef struct {
     uint8_t x;
     uint8_t y;
+    int8_t  vx;
+    int8_t  vy;
     uint8_t timer;
 } Sparkle;
 

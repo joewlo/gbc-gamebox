@@ -30,6 +30,10 @@ uint16_t tet_silver_cubes = 0;
 uint8_t  tet_board_dirty  = 1;
 uint8_t  tet_side_dirty   = 1;
 uint8_t  tet_lock_tm      = 0;
+uint8_t  tet_forge_r      = 0;
+uint8_t  tet_forge_c      = 0;
+uint8_t  tet_forge_tm     = 0;
+uint8_t  tet_forge_gold   = 0;
 
 /* Internal 7-bag, piece IDs, physics */
 static uint8_t  bag[7];
@@ -106,9 +110,26 @@ static void tet_spawn_sparkle(uint8_t col, uint8_t row) {
         if (sparkles[i].timer == 0) {
             sparkles[i].x = (uint8_t)((TET_ORIGIN_X + col) * 8 + 8);
             sparkles[i].y = (uint8_t)((TET_ORIGIN_Y + row) * 8 + 16);
+            sparkles[i].vx = 0;
+            sparkles[i].vy = -1;
             sparkles[i].timer = 16;
             return;
         }
+    }
+}
+
+/* Explosive 8-way radial burst of flying sparkles from a newly forged 4x4 Cube! */
+static void tet_forge_burst(uint8_t r, uint8_t c) {
+    static const int8_t dvx[8] = { -2,  0,  2, -2,  2, -2,  0,  2 };
+    static const int8_t dvy[8] = { -2, -2, -2,  0,  0,  2,  2,  2 };
+    uint8_t cx = (uint8_t)((TET_ORIGIN_X + c + 2) * 8 + 4);
+    uint8_t cy = (uint8_t)((TET_ORIGIN_Y + r + 2) * 8 + 12);
+    for (uint8_t i = 0; i < MAX_SPARKLES; i++) {
+        sparkles[i].x     = cx;
+        sparkles[i].y     = cy;
+        sparkles[i].vx    = dvx[i];
+        sparkles[i].vy    = dvy[i];
+        sparkles[i].timer = 18;
     }
 }
 
@@ -229,11 +250,12 @@ static uint8_t tet_scan_cubes(void) {
                     }
                 }
 
-                /* Sparkles on all 4 corners of the newly forged monolith! */
-                tet_spawn_sparkle(c,     (uint8_t)r);
-                tet_spawn_sparkle(c + 3, (uint8_t)r);
-                tet_spawn_sparkle(c,     (uint8_t)(r + 3));
-                tet_spawn_sparkle(c + 3, (uint8_t)(r + 3));
+                /* Trigger 24-frame Forging Ignition + Diagonal Sheen Sweep + 8-Way Radial Burst! */
+                tet_forge_r    = (uint8_t)r;
+                tet_forge_c    = c;
+                tet_forge_tm   = 24;
+                tet_forge_gold = is_gold;
+                tet_forge_burst((uint8_t)r, c);
 
                 if (is_gold) {
                     tet_gold_cubes++;
@@ -429,6 +451,7 @@ void tetris_start(uint8_t start_skin, uint8_t is_60s) {
     skin_flash_tm    = 0;
     banner_timer     = 0;
     shake_timer      = 0;
+    tet_forge_tm     = 0;
     bag_idx          = 7;
 
     tet_rng ^= (uint16_t)(frame_counter * 197u + DIV_REG);
@@ -466,8 +489,20 @@ void tetris_update(uint8_t joy, uint8_t joy_pressed) {
         if (banner_timer == 0) hud_dirty = 1;
     }
     for (uint8_t i = 0; i < MAX_SPARKLES; i++) {
-        if (sparkles[i].timer > 0) sparkles[i].timer--;
+        if (sparkles[i].timer > 0) {
+            sparkles[i].timer--;
+            sparkles[i].x = (uint8_t)((int16_t)sparkles[i].x + sparkles[i].vx);
+            sparkles[i].y = (uint8_t)((int16_t)sparkles[i].y + sparkles[i].vy);
+        }
     }
+
+    /* Tick 24-frame Silver/Gold Cube Forging Sheen Sweep + Beat Shimmer!
+       (Renderer updates ONLY the 4x4 forge box = 16 cells, keeping 180/180 60fps locked!) */
+    if (tet_forge_tm > 0) {
+        tet_forge_tm--;
+        if (tet_forge_tm == 0) tet_board_dirty = 1;
+    }
+    bank0_apply_cube_shimmer(tet_forge_tm, tet_forge_gold, audio_bar_pulse);
 
     /* 60-Second Sprint Mode countdown for Cube Tetris! */
     if (time_attack_flag) {

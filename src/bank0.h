@@ -16,6 +16,7 @@ extern uint8_t  morph_active;
 void bank0_load_base_assets(void);
 void bank0_load_skin(uint8_t skin_id);
 void bank0_load_tetris_palettes(void);
+void bank0_apply_cube_shimmer(uint8_t forge_tm, uint8_t forge_gold, uint8_t bar_pulse);
 void bank0_start_skin_morph(uint8_t target_skin, uint8_t use_metallic_pals);
 void bank0_update_skin_morph(void);
 void bank0_apply_beat_palettes(uint8_t beat_pulse, uint8_t flash_timer);

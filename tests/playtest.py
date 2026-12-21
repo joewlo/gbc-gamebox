@@ -133,6 +133,36 @@ def main():
     press(pyboy, "up", hold=3, wait=15) # Hard drop to lock cleanly
     save_shot(pyboy, "05_tetris_60s")
 
+    # Deterministically forge a 4x4 GOLD CUBE and capture the diagonal sheen sweep + 8-way burst!
+    tt_addr = syms["_tet_type"]
+    tp_addr = syms["_tet_pid"]
+    for r in range(16):
+        for c in range(10):
+            pyboy.memory[tt_addr + r * 10 + c] = 0
+            pyboy.memory[tp_addr + r * 10 + c] = 0
+    for r in (14, 15):
+        for c in (0, 1): pyboy.memory[tt_addr + r*10 + c] = 2; pyboy.memory[tp_addr + r*10 + c] = 10
+        for c in (2, 3): pyboy.memory[tt_addr + r*10 + c] = 2; pyboy.memory[tp_addr + r*10 + c] = 11
+    for r in (12, 13):
+        for c in (0, 1): pyboy.memory[tt_addr + r*10 + c] = 2; pyboy.memory[tp_addr + r*10 + c] = 12
+    pyboy.memory[syms["_tet_board_dirty"]] = 1
+    tick_frames(pyboy, 3)
+    pyboy.memory[syms["_tet_cur_shape"]] = 1
+    pyboy.memory[syms["_tet_cur_rot"]]   = 0
+    pyboy.memory[syms["_tet_cur_x"]]     = 2
+    pyboy.memory[syms["_tet_cur_y"]]     = 2
+    press(pyboy, "left", hold=2, wait=2) # updates ghost at x=1
+    pyboy.button_press("up")
+    tick_frames(pyboy, 2)
+    pyboy.button_release("up")
+    tick_frames(pyboy, 8) # mid diagonal sheen sweep + flying radial burst!
+    assert pyboy.memory[syms["_tet_forge_tm"]] > 0, "Forge animation should be running!"
+    save_shot(pyboy, "05b_gold_cube_forge_sheen")
+    tick_frames(pyboy, 18) # settled sculpted 24K Gold Monolith!
+    assert read_u16(pyboy, syms["_tet_gold_cubes"]) == 1
+    assert read_u32(pyboy, syms["_score"]) >= 15000
+    save_shot(pyboy, "05c_gold_cube_forged")
+
     # Verify 60fps in Cube Tetris 60S
     fc_addr = syms["_frame_counter"]
     fc0 = read_u16(pyboy, fc_addr)

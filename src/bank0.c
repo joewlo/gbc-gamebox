@@ -30,6 +30,9 @@ static uint16_t morph_blend_bg[32];
 
 static uint8_t last_beat_lit = 0xFF;
 static uint8_t last_flash_lit = 0xFF;
+static uint8_t last_shimmer_key = 0xFF;
+static uint16_t wram_silv_pal[4];
+static uint16_t wram_gold_pal[4];
 
 /* 7 standard tetrominoes x 4 rotations in Bank 0 for zero-cost access from Bank 1 & Bank 4 */
 static const uint8_t TET_SHAPES[7][4][4] = {
@@ -97,19 +100,62 @@ void bank0_load_skin(uint8_t skin_id) {
 void bank0_load_tetris_palettes(void) {
     if (_cpu != CGB_TYPE) return;
 
-    uint16_t silv[4], gold[4], tobj[24];
+    uint16_t tobj[24];
     uint8_t saved = _current_bank;
     SWITCH_ROM(ASSETS_BANK);
-    memcpy(silv, metallic_silver_pal, sizeof(silv));
-    memcpy(gold, metallic_gold_pal, sizeof(gold));
+    memcpy(wram_silv_pal, metallic_silver_pal, sizeof(wram_silv_pal));
+    memcpy(wram_gold_pal, metallic_gold_pal,   sizeof(wram_gold_pal));
     memcpy(tobj, tetris_obj_palettes, sizeof(tobj));
     SWITCH_ROM(saved);
 
-    memcpy(&cur_bg_pal[PAL_MARK_A * 4], silv, sizeof(silv));
-    memcpy(&cur_bg_pal[PAL_MARK_B * 4], gold, sizeof(gold));
-    set_bkg_palette(PAL_MARK_A, 1, silv);
-    set_bkg_palette(PAL_MARK_B, 1, gold);
+    memcpy(&cur_bg_pal[PAL_MARK_A * 4], wram_silv_pal, sizeof(wram_silv_pal));
+    memcpy(&cur_bg_pal[PAL_MARK_B * 4], wram_gold_pal, sizeof(wram_gold_pal));
+    set_bkg_palette(PAL_MARK_A, 1, wram_silv_pal);
+    set_bkg_palette(PAL_MARK_B, 1, wram_gold_pal);
     set_sprite_palette(0, 6, tobj);
+    last_shimmer_key = 0xFF;
+}
+
+/* Gleaming CGB hardware palette shimmer for Silver & Gold 4x4 Monoliths (zero VRAM cost!) */
+void bank0_apply_cube_shimmer(uint8_t forge_tm, uint8_t forge_gold, uint8_t bar_pulse) {
+    if (_cpu != CGB_TYPE || morph_active) return;
+
+    uint8_t gleam = 0; /* 0=normal, 1=subtle beat gleam, 2=bright forge pulse */
+    uint8_t target_gold = 2; /* 0=silv, 1=gold, 2=both */
+
+    if (forge_tm > 0 && forge_tm <= 8) {
+        gleam = ((forge_tm & 2) != 0) ? 2 : 1;
+        target_gold = forge_gold ? 1 : 0;
+    } else if (bar_pulse >= 5) {
+        gleam = 1;
+        target_gold = 2;
+    }
+
+    uint8_t key = (uint8_t)((gleam << 2) | target_gold);
+    if (key == last_shimmer_key) return;
+    last_shimmer_key = key;
+
+    if (gleam == 0) {
+        set_bkg_palette(PAL_MARK_A, 1, wram_silv_pal);
+        set_bkg_palette(PAL_MARK_B, 1, wram_gold_pal);
+    } else {
+        /* Specular highlight palettes (bright chrome & radiant 24K white-gold!) */
+        static const uint16_t silv_gleam1[4] = { 0x4A26, 0x62F3, 0x7FFF, 0x7FFF };
+        static const uint16_t silv_gleam2[4] = { 0x5AD0, 0x77BD, 0x7FFF, 0x7FFF };
+        static const uint16_t gold_gleam1[4] = { 0x0514, 0x16DF, 0x57FF, 0x7FFF };
+        static const uint16_t gold_gleam2[4] = { 0x127B, 0x3FBF, 0x7FFF, 0x7FFF };
+
+        if (target_gold == 0 || target_gold == 2) {
+            set_bkg_palette(PAL_MARK_A, 1, (gleam == 2) ? silv_gleam2 : silv_gleam1);
+        } else {
+            set_bkg_palette(PAL_MARK_A, 1, wram_silv_pal);
+        }
+        if (target_gold == 1 || target_gold == 2) {
+            set_bkg_palette(PAL_MARK_B, 1, (gleam == 2) ? gold_gleam2 : gold_gleam1);
+        } else {
+            set_bkg_palette(PAL_MARK_B, 1, wram_gold_pal);
+        }
+    }
 }
 
 /* Begin an 8-step smooth RGB555 crossfade into target_skin, then beat-drop into its track! */
