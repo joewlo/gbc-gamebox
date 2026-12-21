@@ -25,9 +25,9 @@ void bank0_tet_get_cells(uint8_t shape, uint8_t rot, int8_t out_x[4], int8_t out
 /* Safe Bank-1, Bank-4 & Bank-5 trampolines */
 void call_render_init_screen(uint8_t state);
 void call_render_frame(void);
-void call_tetris_start(uint8_t start_skin);
+void call_tetris_start(uint8_t start_skin, uint8_t is_60s);
 void call_tetris_update(uint8_t joy, uint8_t joy_pressed);
-void call_g2048_start(uint8_t start_skin);
+void call_g2048_start(uint8_t start_skin, uint8_t is_60s);
 void call_g2048_update(uint8_t joy_pressed);
 
 #endif /* BANK0_H */

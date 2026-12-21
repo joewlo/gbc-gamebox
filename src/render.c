@@ -190,8 +190,17 @@ static void draw_cell_tile(uint8_t sx, uint8_t sy, uint8_t cell, uint8_t empty_t
 }
 
 /* ============================================================================
- * JOE'S GAMEBOX — 3-IN-1 TITLE SCREEN (LUMINO + CUBE TETRIS + 2048)
+ * JOE'S GAMEBOX — 3-IN-1 TITLE SCREEN (ENDLESS + 60S + HIGH SCORES)
  * ============================================================================ */
+static const char lb_titles[NUM_LBS][15] = {
+    "LUMINO ENDLESS",
+    "LUMINO 60 SEC ",
+    "TETRIS ENDLESS",
+    "TETRIS 60 SEC ",
+    "2048 ENDLESS  ",
+    "2048 60 SEC   ",
+};
+
 static void draw_title_static(void) {
     hide_all_sprites();
     clear_screen(TILE_AMBIENT, PAL_UI);
@@ -202,7 +211,6 @@ static void draw_title_static(void) {
         put_tile(x, 16, TILE_DIVIDER,  PAL_RAIL);
     }
 
-    /* Decorative 2x2 prism blocks flanking JOE'S GAMEBOX logo */
     put_tile(0, 1, TILE_BLK_A,   PAL_BLK_A);
     put_tile(1, 1, TILE_BLK_B,   PAL_BLK_B);
     put_tile(0, 2, TILE_BLK_B,   PAL_BLK_B);
@@ -213,39 +221,45 @@ static void draw_title_static(void) {
     put_tile(18, 2, TILE_CHAIN_B, PAL_MARK_B);
     put_tile(19, 2, TILE_BLK_A,   PAL_BLK_A);
 
-    /* Bold centered JOE'S GAMEBOX emblem */
     draw_str(3, 1, "JOE'S GAMEBOX", PAL_UI);
     for (uint8_t x = 3; x < 16; x++) put_tile(x, 2, TILE_SCANLINE, PAL_FLASH);
     draw_str(2, 3, "3-IN-1 CHROMATIC", PAL_UI);
 
-    /* 6-item Mode Menu box (rows 5..12) */
-    draw_box(2, 5, 16, 8, PAL_RAIL);
-    draw_str(5,  6, "LUMINO",      PAL_UI);
-    draw_str(5,  7, "CUBE TETRIS", PAL_UI);
-    draw_str(5,  8, "2048 PUZZLE", PAL_UI);
-    draw_str(5,  9, "LUMINO 60S",  PAL_UI);
-    draw_str(5, 10, "SKIN SELECT", PAL_UI);
-    draw_str(5, 11, "JUKEBOX ~",   PAL_UI);
+    /* 6-item Mode Menu box (cols 1..18, rows 5..12) */
+    draw_box(1, 5, 18, 8, PAL_RAIL);
+    draw_str(3,  6, "LUMINO     ", PAL_UI);
+    draw_str(3,  7, "CUBE TETRIS", PAL_UI);
+    draw_str(3,  8, "2048 PUZZLE", PAL_UI);
+    draw_str(3,  9, "HIGH SCORES", PAL_UI);
+    draw_str(3, 10, "SKIN SELECT", PAL_UI);
+    draw_str(3, 11, "JUKEBOX ~  ", PAL_UI);
 
-    /* Live Theme & Best Score strip (rows 14..15) */
     draw_str(1, 14, "SKIN:", PAL_UI);
-    draw_str(1, 15, "BEST:", PAL_UI);
-    draw_str(1, 17, "L/R:SKIN  SEL:MUTE", PAL_UI);
+    draw_str(1, 15, "1ST ",  PAL_UI);
+    draw_str(1, 17, "L/R:60S  SEL:SKIN ", PAL_UI);
 }
 
 static void update_title_dynamic(void) {
     if (hud_dirty) {
         for (uint8_t i = 0; i < 6; i++) {
-            put_tile(4, (uint8_t)(6 + i), (i == menu_cursor) ? TILE_ARROW : TILE_EMPTY, PAL_FLASH);
+            put_tile(2, (uint8_t)(6 + i), (i == menu_cursor) ? TILE_ARROW : TILE_EMPTY, PAL_FLASH);
         }
+        /* END / 60S badges on the 3 games */
+        for (uint8_t g = 0; g < 3; g++) {
+            uint8_t is60 = menu_submode[g];
+            draw_str(15, (uint8_t)(6 + g), is60 ? "60S" : "END", is60 ? PAL_FLASH : PAL_RAIL);
+        }
+
         draw_str(7, 14, cur_skin_name, PAL_RAIL);
         put_tile(18, 14, audio_muted ? TILE_MUTE_ICON : TILE_NOTE, PAL_FLASH);
 
-        uint32_t best = (menu_cursor == 1) ? save_data.hi_tetris :
-                        (menu_cursor == 2) ? save_data.hi_2048   :
-                        (menu_cursor == 3) ? save_data.hi_time60 :
-                                             save_data.hi_challenge;
-        draw_u32(7, 15, best, 6, PAL_RAIL);
+        /* Show #1 initials + score for the highlighted game & sub-mode! */
+        uint8_t lb = LB_LUMINO_END;
+        if      (menu_cursor == 0) lb = menu_submode[0] ? LB_LUMINO_60S : LB_LUMINO_END;
+        else if (menu_cursor == 1) lb = menu_submode[1] ? LB_TETRIS_60S : LB_TETRIS_END;
+        else if (menu_cursor == 2) lb = menu_submode[2] ? LB_2048_60S   : LB_2048_END;
+        draw_str(5, 15, save_data.lb[lb][0].initials, PAL_FLASH);
+        draw_u32(9, 15, save_data.lb[lb][0].score, 6, PAL_RAIL);
         hud_dirty = 0;
     }
 
@@ -254,7 +268,7 @@ static void update_title_dynamic(void) {
         if (lvl > 7) lvl = 7;
         if (lvl != last_eq[ch]) {
             last_eq[ch] = lvl;
-            put_tile((uint8_t)(14 + ch), 15, (uint8_t)(TILE_EQ_0 + lvl), PAL_FLASH);
+            put_tile((uint8_t)(16 + ch), 15, (uint8_t)(TILE_EQ_0 + lvl), PAL_FLASH);
         }
     }
 
@@ -811,7 +825,14 @@ static void redraw_tetris_hud_and_side(void) {
         draw_u8_2d(2, 7,  (tet_gold_cubes > 99) ? 99 : (uint8_t)tet_gold_cubes, PAL_FLASH);
         draw_u8_2d(2, 10, (tet_silver_cubes > 99) ? 99 : (uint8_t)tet_silver_cubes, PAL_UI);
         draw_u32(16, 11, tet_lines, 4, PAL_RAIL);
-        draw_u8_2d(18, 12, level, PAL_FLASH);
+        if (time_attack_flag) {
+            uint8_t secs = (uint8_t)(time_frames / 60u);
+            draw_str(16, 12, "T:", PAL_UI);
+            draw_u8_2d(18, 12, secs, (secs <= 10) ? PAL_FLASH : PAL_RAIL);
+        } else {
+            draw_str(16, 12, "LV", PAL_UI);
+            draw_u8_2d(18, 12, level, PAL_FLASH);
+        }
         tet_side_dirty = 0;
     }
 
@@ -1004,10 +1025,10 @@ static void redraw_2048_board(void) {
 }
 
 static void redraw_2048_hud(void) {
-    static uint8_t l_skin = 0xFF, l_ban = 0xFF;
+    static uint8_t l_skin = 0xFF, l_ban = 0xFF, l_sec = 0xFF;
     static uint16_t l_max = 0xFFFF;
     if (last_hud_meta_dirty) {
-        l_skin = 0xFF; l_ban = 0xFF; l_max = 0xFFFF;
+        l_skin = 0xFF; l_ban = 0xFF; l_sec = 0xFF; l_max = 0xFFFF;
         last_hud_meta_dirty = 0;
     }
 
@@ -1019,13 +1040,22 @@ static void redraw_2048_hud(void) {
         last_hi = hi_score;
         draw_u32(13, 0, hi_score, 6, PAL_RAIL);
     }
-    if (g2048_max_tile != l_max || cur_skin != l_skin) {
+
+    uint8_t secs = time_attack_flag ? (uint8_t)(time_frames / 60u) : 0xFE;
+    if (g2048_max_tile != l_max || cur_skin != l_skin || secs != l_sec) {
         l_max = g2048_max_tile;
+        l_sec = secs;
         draw_str(0, 1, "2048 ", PAL_FLASH);
         draw_str(5, 1, "MAX:", PAL_UI);
         draw_u32(9, 1, g2048_max_tile, 4, PAL_RAIL);
-        draw_str(14, 1, "B:", PAL_UI);
-        draw_u8_3d(16, 1, cur_skin_bpm, PAL_FLASH);
+        if (time_attack_flag) {
+            draw_str(14, 1, "T:", PAL_UI);
+            draw_u8_2d(16, 1, secs, (secs <= 10) ? PAL_FLASH : PAL_RAIL);
+            put_tile(18, 1, char_to_tile('S'), PAL_UI);
+        } else {
+            draw_str(14, 1, "B:", PAL_UI);
+            draw_u8_3d(16, 1, cur_skin_bpm, PAL_FLASH);
+        }
         put_tile(19, 1, audio_muted ? TILE_MUTE_ICON : TILE_NOTE, PAL_FLASH);
     }
 
@@ -1073,6 +1103,94 @@ static void update_2048_sprites_and_eq(void) {
 }
 
 /* ============================================================================
+ * ARCADE INITIALS ENTRY SCREEN & HIGH SCORES HALL OF FAME
+ * ============================================================================ */
+static void draw_initials_static(void) {
+    hide_all_sprites();
+    clear_screen(TILE_AMBIENT, PAL_UI);
+
+    for (uint8_t x = 0; x < 20; x++) {
+        put_tile(x, 0,  TILE_SCANLINE, PAL_RAIL);
+        put_tile(x, 16, TILE_DIVIDER,  PAL_RAIL);
+    }
+
+    draw_box(1, 1, 18, 14, PAL_RAIL);
+    draw_str(2, 2, "* HIGH SCORE! *", PAL_FLASH);
+    draw_str(3, 3, lb_titles[pending_lb], PAL_RAIL);
+
+    draw_str(3, 5, "RANK:", PAL_UI);
+    put_tile(8, 5, (uint8_t)(TILE_DIGIT_0 + (pending_rank + 1)), PAL_FLASH);
+    draw_str(10, 5, "SC", PAL_UI);
+    draw_u32(12, 5, score, 6, PAL_RAIL);
+
+    draw_str(3, 7, "ENTER INITIALS:", PAL_UI);
+    draw_str(2, 13, "U/D:CHR  ST:SAVE", PAL_UI);
+    draw_str(1, 17, "A:NEXT/OK  B:BACK ", PAL_UI);
+}
+
+static void update_initials_dynamic(void) {
+    static const uint8_t sx[3] = { 6, 9, 12 };
+    uint8_t blink = (uint8_t)((frame_counter >> 4) & 1);
+
+    for (uint8_t i = 0; i < 3; i++) {
+        uint8_t x = sx[i];
+        uint8_t active = (i == entry_slot);
+
+        /* Active slot indicator above & below */
+        put_tile(x, 9,  active ? (blink ? TILE_BEAT_LIT : TILE_BEAT_DIM) : TILE_EMPTY, PAL_FLASH);
+        put_tile(x, 11, active ? TILE_SCANLINE : TILE_DIVIDER, active ? PAL_FLASH : PAL_WELL);
+
+        /* Character glyph */
+        put_tile(x, 10, char_to_tile(entry_initials[i]), active ? PAL_FLASH : PAL_RAIL);
+    }
+}
+
+static void draw_highscores_static(void) {
+    hide_all_sprites();
+    clear_screen(TILE_AMBIENT, PAL_UI);
+
+    for (uint8_t x = 0; x < 20; x++) {
+        put_tile(x, 0,  TILE_SCANLINE, PAL_RAIL);
+        put_tile(x, 16, TILE_DIVIDER,  PAL_RAIL);
+    }
+
+    draw_str(2, 1, "* HALL OF FAME *", PAL_FLASH);
+    draw_box(1, 2, 18, 13, PAL_RAIL);
+
+    /* Trophy stats footer inside box */
+    for (uint8_t x = 2; x < 18; x++) put_tile(x, 10, TILE_DIVIDER, PAL_RAIL);
+    draw_str(2, 11, "GOLD:", PAL_UI);
+    draw_u8_2d(7, 11, (save_data.best_gold > 99) ? 99 : (uint8_t)save_data.best_gold, PAL_FLASH);
+    draw_str(11, 11, "SILV:", PAL_UI);
+    draw_u8_2d(16, 11, (save_data.best_silver > 99) ? 99 : (uint8_t)save_data.best_silver, PAL_RAIL);
+
+    draw_str(2, 12, "2048:", PAL_UI);
+    draw_u32(7, 12, save_data.best_tile_2048, 4, PAL_FLASH);
+    draw_str(12, 12, "CM:", PAL_UI);
+    draw_u8_2d(15, 12, (save_data.best_combo > 99) ? 99 : (uint8_t)save_data.best_combo, PAL_RAIL);
+
+    draw_str(1, 17, "L/R:MODE   B:TITLE", PAL_UI);
+}
+
+static void update_highscores_dynamic(void) {
+    if (!hud_dirty) return;
+    hud_dirty = 0;
+
+    draw_u8_2d(2, 3, (uint8_t)(hs_lb_cursor + 1), PAL_FLASH);
+    draw_str(4, 3, "/06", PAL_UI);
+    draw_str(3, 4, lb_titles[hs_lb_cursor], PAL_RAIL);
+
+    static const char rank_lbl[3][4] = { "1ST", "2ND", "3RD" };
+    for (uint8_t r = 0; r < LB_TOP_N; r++) {
+        uint8_t y = (uint8_t)(6 + r);
+        uint8_t pal = (r == 0) ? PAL_FLASH : (r == 1) ? PAL_RAIL : PAL_UI;
+        draw_str(2,  y, rank_lbl[r], pal);
+        draw_str(6,  y, save_data.lb[hs_lb_cursor][r].initials, pal);
+        draw_u32(11, y, save_data.lb[hs_lb_cursor][r].score, 6, pal);
+    }
+}
+
+/* ============================================================================
  * PAUSE & GAME OVER OVERLAYS
  * ============================================================================ */
 static void draw_pause_screen(void) {
@@ -1099,50 +1217,52 @@ static void draw_gameover_screen(void) {
         put_tile(x, 16, TILE_DIVIDER,  PAL_RAIL);
     }
 
-    draw_box(2, 2, 16, 13, PAL_RAIL);
-    if (game_mode == MODE_TIME60 && time_frames == 0) {
-        draw_str(5, 3, "TIME UP! *", PAL_FLASH);
+    draw_box(1, 1, 18, 14, PAL_RAIL);
+    if (time_up_flag) {
+        draw_str(4, 2, "* TIME UP! *", PAL_FLASH);
     } else if (game_mode == MODE_CUBE_TETRIS) {
-        draw_str(4, 3, "CUBE TETRIS!", PAL_FLASH);
+        draw_str(4, 2, "CUBE TETRIS!", PAL_FLASH);
     } else if (game_mode == MODE_2048) {
-        draw_str(4, 3, "2048 RESULT!", PAL_FLASH);
+        draw_str(4, 2, "2048 RESULT!", PAL_FLASH);
     } else {
-        draw_str(5, 3, "GAME OVER!", PAL_FLASH);
+        draw_str(5, 2, "GAME OVER!", PAL_FLASH);
     }
 
-    draw_str(4,  5, "SCORE:", PAL_UI);
-    draw_u32(10, 5, score, 6, PAL_RAIL);
-
-    if (new_best_flag) {
-        draw_str(4, 6, "* NEW BEST! *", PAL_FLASH);
-    } else {
-        draw_str(4,  6, "BEST :", PAL_UI);
-        draw_u32(10, 6, hi_score, 6, PAL_UI);
-    }
+    draw_str(3, 4, "SCORE:", PAL_UI);
+    draw_u32(10, 4, score, 6, PAL_RAIL);
 
     if (game_mode == MODE_CUBE_TETRIS) {
-        draw_str(4,  8, "LINES:", PAL_UI);
-        draw_u32(12, 8, tet_lines, 4, PAL_UI);
-        draw_str(4,  9, "GOLD :", PAL_UI);
-        draw_u8_2d(14, 9, (tet_gold_cubes > 99) ? 99 : (uint8_t)tet_gold_cubes, PAL_FLASH);
-        draw_str(4, 10, "SILV :", PAL_UI);
-        draw_u8_2d(14, 10, (tet_silver_cubes > 99) ? 99 : (uint8_t)tet_silver_cubes, PAL_RAIL);
+        draw_str(3, 5, "G:", PAL_UI);
+        draw_u8_2d(5, 5, (tet_gold_cubes > 99) ? 99 : (uint8_t)tet_gold_cubes, PAL_FLASH);
+        draw_str(8, 5, "S:", PAL_UI);
+        draw_u8_2d(10, 5, (tet_silver_cubes > 99) ? 99 : (uint8_t)tet_silver_cubes, PAL_RAIL);
+        draw_str(13, 5, "L:", PAL_UI);
+        draw_u8_2d(15, 5, (tet_lines > 99) ? 99 : (uint8_t)tet_lines, PAL_UI);
     } else if (game_mode == MODE_2048) {
-        draw_str(4,  8, "MAX  :", PAL_UI);
-        draw_u32(12, 8, g2048_max_tile, 4, PAL_FLASH);
-        draw_str(4,  9, "MOVES:", PAL_UI);
-        draw_u8_3d(13, 9, g2048_moves, PAL_UI);
-        draw_str(4, 10, g2048_won_flag ? "* 2048 WON! *" : "KEEP PUSHING!", PAL_RAIL);
+        draw_str(3, 5, "MAX:", PAL_UI);
+        draw_u32(7, 5, g2048_max_tile, 4, PAL_FLASH);
+        draw_str(12, 5, "MV:", PAL_UI);
+        draw_u8_2d(15, 5, (g2048_moves > 99) ? 99 : g2048_moves, PAL_UI);
     } else {
-        draw_str(4,  8, "LEVEL:", PAL_UI);
-        draw_u8_2d(14, 8, level, PAL_UI);
-        draw_str(4,  9, "CLEAR:", PAL_UI);
-        draw_u32(12, 9, total_cleared, 4, PAL_UI);
-        draw_str(4, 10, "COMBO:", PAL_UI);
-        draw_u32(12, 10, max_combo, 4, PAL_RAIL);
+        draw_str(3, 5, "LV:", PAL_UI);
+        draw_u8_2d(6, 5, level, PAL_UI);
+        draw_str(10, 5, "CLR:", PAL_UI);
+        draw_u8_2d(14, 5, (total_cleared > 99) ? 99 : (uint8_t)total_cleared, PAL_UI);
     }
 
-    draw_str(4, 12, cur_skin_name, PAL_RAIL);
+    /* Persistent Top-3 Arcade Leaderboard for this mode! */
+    for (uint8_t x = 2; x < 18; x++) put_tile(x, 7, TILE_DIVIDER, PAL_RAIL);
+    draw_str(3, 8, lb_titles[pending_lb], PAL_RAIL);
+
+    static const char rlbl[3][3] = { "1.", "2.", "3." };
+    for (uint8_t r = 0; r < LB_TOP_N; r++) {
+        uint8_t y = (uint8_t)(10 + r);
+        uint8_t pal = (r == pending_rank) ? PAL_FLASH : (r == 0) ? PAL_RAIL : PAL_UI;
+        draw_str(3,  y, rlbl[r], pal);
+        draw_str(6,  y, save_data.lb[pending_lb][r].initials, pal);
+        draw_u32(11, y, save_data.lb[pending_lb][r].score, 6, pal);
+    }
+
     draw_str(1, 17, "A:RETRY    B:TITLE", PAL_UI);
 }
 
@@ -1157,6 +1277,8 @@ void render_init_screen(uint8_t state) {
         case STATE_PLAYING:     draw_gameplay_static();    break;
         case STATE_TETRIS:      draw_tetris_static();      break;
         case STATE_2048:        draw_2048_static();        break;
+        case STATE_INITIALS:    draw_initials_static();    break;
+        case STATE_HIGHSCORES:  draw_highscores_static();  break;
         case STATE_PAUSED:      draw_pause_screen();       break;
         case STATE_GAMEOVER:    draw_gameover_screen();    break;
         case STATE_JUKEBOX:     draw_jukebox_static();     break;
@@ -1214,6 +1336,12 @@ void render_frame(void) {
                 hud_dirty = 0;
             }
             update_2048_sprites_and_eq();
+            break;
+        case STATE_INITIALS:
+            update_initials_dynamic();
+            break;
+        case STATE_HIGHSCORES:
+            update_highscores_dynamic();
             break;
         case STATE_PAUSED:
             update_pause_dynamic();

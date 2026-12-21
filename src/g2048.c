@@ -188,23 +188,11 @@ static void finish_slide_move(void) {
     hud_dirty = 1;
 
     if (!has_any_move()) {
-        game_state = STATE_GAMEOVER;
-        audio_stop();
-        sfx_gameover();
-
-        uint8_t changed = 0;
-        if (score > save_data.hi_2048) {
-            save_data.hi_2048 = score;
-            new_best_flag = 1;
-            changed = 1;
-        }
         if (g2048_max_tile > save_data.best_tile_2048) {
             save_data.best_tile_2048 = g2048_max_tile;
-            changed = 1;
+            sram_save();
         }
-        if (changed) sram_save();
-
-        call_render_init_screen(STATE_GAMEOVER);
+        game_finish_run(time_attack_flag ? LB_2048_60S : LB_2048_END, 0);
     }
 }
 
@@ -293,9 +281,12 @@ static void start_slide_move(uint8_t dir) {
     step_slide_once(1);
 }
 
-void g2048_start(uint8_t start_skin) {
-    game_mode = MODE_2048;
-    cur_skin  = start_skin;
+void g2048_start(uint8_t start_skin, uint8_t is_60s) {
+    game_mode        = MODE_2048;
+    time_attack_flag = is_60s ? 1 : 0;
+    time_up_flag     = 0;
+    time_frames      = 3600;
+    cur_skin         = start_skin;
     save_data.last_skin = start_skin;
 
     memset(g2048_grid, 0, sizeof(g2048_grid));
@@ -303,7 +294,7 @@ void g2048_start(uint8_t start_skin) {
     memset(sparkles,   0, sizeof(sparkles));
 
     score             = 0;
-    hi_score          = save_data.hi_2048;
+    hi_score          = sram_get_top_score(time_attack_flag ? LB_2048_60S : LB_2048_END);
     new_best_flag     = 0;
     level             = 1;
     total_cleared     = 2;
@@ -351,6 +342,25 @@ void g2048_update(uint8_t joy_pressed) {
     }
     for (uint8_t i = 0; i < MAX_SPARKLES; i++) {
         if (sparkles[i].timer > 0) sparkles[i].timer--;
+    }
+
+    /* 60-Second Sprint Mode countdown for 2048! */
+    if (time_attack_flag) {
+        if (time_frames > 0) {
+            time_frames--;
+            if ((time_frames % 60u) == 0) {
+                hud_dirty = 1;
+                if (time_frames > 0 && time_frames <= 300u) sfx_menu_move();
+            }
+        } else {
+            while (g2048_anim_active) step_slide_once(0);
+            if (g2048_max_tile > save_data.best_tile_2048) {
+                save_data.best_tile_2048 = g2048_max_tile;
+                sram_save();
+            }
+            game_finish_run(LB_2048_60S, 1);
+            return;
+        }
     }
 
     /* Tick merge-pop flash timers */

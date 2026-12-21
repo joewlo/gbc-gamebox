@@ -238,10 +238,10 @@ void call_render_frame(void) {
     SWITCH_ROM(saved);
 }
 
-void call_tetris_start(uint8_t start_skin) {
+void call_tetris_start(uint8_t start_skin, uint8_t is_60s) {
     uint8_t saved = _current_bank;
     SWITCH_ROM(TETRIS_BANK);
-    tetris_start(start_skin);
+    tetris_start(start_skin, is_60s);
     SWITCH_ROM(saved);
 }
 
@@ -252,10 +252,10 @@ void call_tetris_update(uint8_t joy, uint8_t joy_pressed) {
     SWITCH_ROM(saved);
 }
 
-void call_g2048_start(uint8_t start_skin) {
+void call_g2048_start(uint8_t start_skin, uint8_t is_60s) {
     uint8_t saved = _current_bank;
     SWITCH_ROM(G2048_BANK);
-    g2048_start(start_skin);
+    g2048_start(start_skin, is_60s);
     SWITCH_ROM(saved);
 }
 

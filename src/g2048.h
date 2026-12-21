@@ -18,7 +18,7 @@ extern uint8_t  g2048_can_undo;
 extern uint8_t  g2048_won_flag;
 extern uint8_t  g2048_dirty;
 
-void g2048_start(uint8_t start_skin);
+void g2048_start(uint8_t start_skin, uint8_t is_60s);
 void g2048_update(uint8_t joy_pressed);
 
 #endif /* G2048_H */

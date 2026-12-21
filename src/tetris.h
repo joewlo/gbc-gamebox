@@ -44,7 +44,7 @@ extern uint8_t  tet_side_dirty;
 /* Shape coordinate helper (returns 4 (dx,dy) pairs packed as (dy<<2)|dx in 4x4 local box) */
 void tet_get_cells(uint8_t shape, uint8_t rot, int8_t out_x[4], int8_t out_y[4]);
 
-void tetris_start(uint8_t start_skin);
+void tetris_start(uint8_t start_skin, uint8_t is_60s);
 void tetris_update(uint8_t joy, uint8_t joy_pressed);
 
 #endif /* TETRIS_H */

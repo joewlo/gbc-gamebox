@@ -110,17 +110,8 @@ static void tet_spawn_sparkle(uint8_t col, uint8_t row) {
     }
 }
 
-static void tet_gameover(void) {
-    game_state = STATE_GAMEOVER;
-    audio_stop();
-    sfx_gameover();
-
+static void tet_gameover(uint8_t was_time_up) {
     uint8_t changed = 0;
-    if (score > save_data.hi_tetris) {
-        save_data.hi_tetris = score;
-        new_best_flag = 1;
-        changed = 1;
-    }
     if (tet_gold_cubes > save_data.best_gold) {
         save_data.best_gold = tet_gold_cubes;
         changed = 1;
@@ -131,7 +122,7 @@ static void tet_gameover(void) {
     }
     if (changed) sram_save();
 
-    call_render_init_screen(STATE_GAMEOVER);
+    game_finish_run(time_attack_flag ? LB_TETRIS_60S : LB_TETRIS_END, was_time_up);
 }
 
 static void spawn_piece(uint8_t shape) {
@@ -143,7 +134,7 @@ static void spawn_piece(uint8_t shape) {
     lock_tm       = 0;
 
     if (!tet_can_place(tet_cur_shape, tet_cur_rot, tet_cur_x, tet_cur_y)) {
-        tet_gameover();
+        tet_gameover(0);
         return;
     }
     update_ghost();
@@ -399,9 +390,12 @@ static void lock_piece(void) {
     spawn_from_queue();
 }
 
-void tetris_start(uint8_t start_skin) {
-    game_mode = MODE_CUBE_TETRIS;
-    cur_skin  = start_skin;
+void tetris_start(uint8_t start_skin, uint8_t is_60s) {
+    game_mode        = MODE_CUBE_TETRIS;
+    time_attack_flag = is_60s ? 1 : 0;
+    time_up_flag     = 0;
+    time_frames      = 3600;
+    cur_skin         = start_skin;
     save_data.last_skin = start_skin;
 
     memset(tet_type, 0, sizeof(tet_type));
@@ -409,7 +403,7 @@ void tetris_start(uint8_t start_skin) {
     memset(sparkles, 0, sizeof(sparkles));
 
     score            = 0;
-    hi_score         = save_data.hi_tetris;
+    hi_score         = sram_get_top_score(time_attack_flag ? LB_TETRIS_60S : LB_TETRIS_END);
     new_best_flag    = 0;
     level            = 1;
     total_cleared    = 0;
@@ -463,6 +457,21 @@ void tetris_update(uint8_t joy, uint8_t joy_pressed) {
     }
     for (uint8_t i = 0; i < MAX_SPARKLES; i++) {
         if (sparkles[i].timer > 0) sparkles[i].timer--;
+    }
+
+    /* 60-Second Sprint Mode countdown for Cube Tetris! */
+    if (time_attack_flag) {
+        if (time_frames > 0) {
+            time_frames--;
+            if ((time_frames % 60u) == 0) {
+                hud_dirty = 1;
+                tet_side_dirty = 1;
+                if (time_frames > 0 && time_frames <= 300u) sfx_menu_move();
+            }
+        } else {
+            tet_gameover(1);
+            return;
+        }
     }
 
     /* SELECT = HOLD PIECE! (Authentic New Tetris feature for Gold Cube building!) */

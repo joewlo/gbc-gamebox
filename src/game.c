@@ -9,12 +9,21 @@
 #define SQUARES_PER_SKIN  12
 #define MORPH_TIME_FRAMES 2400u /* ~40 seconds -> automatic seamless Track/Theme Morph! */
 
-uint8_t  game_state     = STATE_TITLE;
-uint8_t  game_mode      = MODE_CHALLENGE;
-uint8_t  cur_skin       = 0;
-uint8_t  menu_cursor    = 0;
-uint8_t  pause_cursor   = 0;
-uint8_t  juke_ch_cursor = 0;
+uint8_t  game_state       = STATE_TITLE;
+uint8_t  game_mode        = MODE_CHALLENGE;
+uint8_t  time_attack_flag = 0;
+uint8_t  time_up_flag     = 0;
+uint8_t  cur_skin         = 0;
+uint8_t  menu_cursor      = 0;
+uint8_t  menu_submode[3]  = {0, 0, 0};
+uint8_t  pause_cursor     = 0;
+uint8_t  juke_ch_cursor   = 0;
+uint8_t  hs_lb_cursor     = 0;
+
+uint8_t  pending_lb       = 0;
+uint8_t  pending_rank     = 0xFF;
+char     entry_initials[4] = "JOE";
+uint8_t  entry_slot       = 0;
 
 uint8_t  board[BOARD_H][BOARD_W];
 uint8_t  board_dirty    = 1;
@@ -148,6 +157,43 @@ static uint8_t can_place(int8_t px, int8_t py) {
     return 1;
 }
 
+/* Unified End-of-Run handler: saves secondary trophies & routes to Arcade Initials if Top-3! */
+void game_finish_run(uint8_t lb_id, uint8_t was_time_up) {
+    audio_stop();
+    if (was_time_up) sfx_skin_change();
+    else             sfx_gameover();
+
+    time_up_flag = was_time_up;
+    pending_lb   = lb_id;
+
+    uint8_t trophy_changed = 0;
+    if (game_mode == MODE_SINGLE_SKIN && score > save_data.skin_hi[cur_skin]) {
+        save_data.skin_hi[cur_skin] = score;
+        trophy_changed = 1;
+    }
+    if (game_mode == MODE_CHALLENGE || game_mode == MODE_TIME60 || game_mode == MODE_SINGLE_SKIN) {
+        if (max_combo > save_data.best_combo) { save_data.best_combo = max_combo; trophy_changed = 1; }
+        if (level > save_data.best_level)     { save_data.best_level = level;     trophy_changed = 1; }
+    }
+    if (trophy_changed) sram_save();
+
+    pending_rank = sram_check_rank(lb_id, score);
+    if (pending_rank < LB_TOP_N) {
+        new_best_flag = (pending_rank == 0) ? 1 : 0;
+        entry_initials[0] = save_data.last_initials[0];
+        entry_initials[1] = save_data.last_initials[1];
+        entry_initials[2] = save_data.last_initials[2];
+        entry_initials[3] = '\0';
+        entry_slot = 0;
+        game_state = STATE_INITIALS;
+        call_render_init_screen(STATE_INITIALS);
+    } else {
+        new_best_flag = 0;
+        game_state = STATE_GAMEOVER;
+        call_render_init_screen(STATE_GAMEOVER);
+    }
+}
+
 static void spawn_next_piece(void) {
     for (uint8_t i = 0; i < 4; i++) active_blk[i] = next_queue[0][i];
     for (uint8_t q = 0; q < 2; q++) {
@@ -162,40 +208,10 @@ static void spawn_next_piece(void) {
     lock_timer = 0;
     next_dirty = 1;
 
-    /* Check top-out condition: if spawn column 7 or 8 already has a block at row 0 */
+    /* Check top-out condition */
     if (board[0][7] != CELL_EMPTY || board[0][8] != CELL_EMPTY) {
-        /* Game Over! */
-        game_state = STATE_GAMEOVER;
-        audio_stop();
-        sfx_gameover();
-
-        /* Commit high scores to SRAM */
-        uint8_t changed = 0;
-        if (game_mode == MODE_CHALLENGE && score > save_data.hi_challenge) {
-            save_data.hi_challenge = score;
-            new_best_flag = 1;
-            changed = 1;
-        } else if (game_mode == MODE_TIME60 && score > save_data.hi_time60) {
-            save_data.hi_time60 = score;
-            new_best_flag = 1;
-            changed = 1;
-        } else if (game_mode == MODE_SINGLE_SKIN && score > save_data.skin_hi[cur_skin]) {
-            save_data.skin_hi[cur_skin] = score;
-            new_best_flag = 1;
-            changed = 1;
-        }
-        if (max_combo > save_data.best_combo) {
-            save_data.best_combo = max_combo;
-            changed = 1;
-        }
-        if (level > save_data.best_level) {
-            save_data.best_level = level;
-            changed = 1;
-        }
-        if (changed) sram_save();
-
-        screen_dirty = 1;
-        call_render_init_screen(STATE_GAMEOVER);
+        uint8_t lb = (game_mode == MODE_TIME60) ? LB_LUMINO_60S : LB_LUMINO_END;
+        game_finish_run(lb, 0);
     }
 }
 
@@ -520,6 +536,8 @@ static void update_timeline_sweep(void) {
 
 static void start_new_game(uint8_t mode, uint8_t start_skin) {
     game_mode = mode;
+    time_attack_flag = (mode == MODE_TIME60) ? 1 : 0;
+    time_up_flag = 0;
     cur_skin = start_skin;
     save_data.last_skin = start_skin;
 
@@ -528,8 +546,8 @@ static void start_new_game(uint8_t mode, uint8_t start_skin) {
 
     score = 0;
     new_best_flag = 0;
-    if (mode == MODE_CHALLENGE)        hi_score = save_data.hi_challenge;
-    else if (mode == MODE_TIME60)      hi_score = save_data.hi_time60;
+    if (mode == MODE_CHALLENGE)        hi_score = sram_get_top_score(LB_LUMINO_END);
+    else if (mode == MODE_TIME60)      hi_score = sram_get_top_score(LB_LUMINO_60S);
     else                               hi_score = save_data.skin_hi[start_skin];
 
     level = 1;
@@ -594,32 +612,45 @@ static void update_title(uint8_t joy_pressed) {
         menu_cursor = (uint8_t)((menu_cursor + 1) % 6);
         sfx_menu_move();
         hud_dirty = 1;
-    } else if (joy_pressed & J_LEFT) {
-        /* Preview skins live right on the Title Screen! */
-        cur_skin = (cur_skin == 0) ? (uint8_t)(NUM_SKINS - 1) : (uint8_t)(cur_skin - 1);
-        bank0_load_skin(cur_skin);
-        audio_play_song(cur_skin);
-        sfx_menu_move();
-        hud_dirty = 1;
-    } else if (joy_pressed & J_RIGHT) {
+    } else if (joy_pressed & (J_LEFT | J_RIGHT)) {
+        if (menu_cursor <= 2) {
+            /* Toggle ENDLESS <-> 60 SEC for Lumino, Cube Tetris, and 2048! */
+            menu_submode[menu_cursor] ^= 1;
+            sfx_menu_move();
+            hud_dirty = 1;
+        } else {
+            /* Preview skins live on Title! */
+            if (joy_pressed & J_LEFT)
+                cur_skin = (cur_skin == 0) ? (uint8_t)(NUM_SKINS - 1) : (uint8_t)(cur_skin - 1);
+            else
+                cur_skin = (uint8_t)((cur_skin + 1) % NUM_SKINS);
+            bank0_load_skin(cur_skin);
+            audio_play_song(cur_skin);
+            sfx_menu_move();
+            hud_dirty = 1;
+        }
+    } else if (joy_pressed & J_SELECT) {
+        /* Cycle starting Skin & Track live from any menu row! */
         cur_skin = (uint8_t)((cur_skin + 1) % NUM_SKINS);
         bank0_load_skin(cur_skin);
         audio_play_song(cur_skin);
         sfx_menu_move();
         hud_dirty = 1;
-    } else if (joy_pressed & J_SELECT) {
+    } else if (joy_pressed & J_B) {
         audio_toggle_mute();
         hud_dirty = 1;
     } else if (joy_pressed & (J_A | J_START)) {
         sfx_menu_confirm();
         if (menu_cursor == 0) {
-            start_new_game(MODE_CHALLENGE, cur_skin);
+            start_new_game(menu_submode[0] ? MODE_TIME60 : MODE_CHALLENGE, cur_skin);
         } else if (menu_cursor == 1) {
-            call_tetris_start(cur_skin);
+            call_tetris_start(cur_skin, menu_submode[1]);
         } else if (menu_cursor == 2) {
-            call_g2048_start(cur_skin);
+            call_g2048_start(cur_skin, menu_submode[2]);
         } else if (menu_cursor == 3) {
-            start_new_game(MODE_TIME60, cur_skin);
+            hs_lb_cursor = 0;
+            game_state = STATE_HIGHSCORES;
+            call_render_init_screen(STATE_HIGHSCORES);
         } else if (menu_cursor == 4) {
             game_state = STATE_SKIN_SELECT;
             call_render_init_screen(STATE_SKIN_SELECT);
@@ -629,6 +660,84 @@ static void update_title(uint8_t joy_pressed) {
             audio_ch_mute = 0;
             call_render_init_screen(STATE_JUKEBOX);
         }
+    }
+}
+
+/* Alphabet for 3-letter arcade initials (A..Z, 0..9, space) */
+static const char INIT_ALPHA[38] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ";
+
+static uint8_t init_char_idx(char ch) {
+    for (uint8_t i = 0; i < 37; i++) {
+        if (INIT_ALPHA[i] == ch) return i;
+    }
+    return 0;
+}
+
+static void update_initials(uint8_t joy_pressed) {
+    if (joy_pressed & J_UP) {
+        uint8_t idx = init_char_idx(entry_initials[entry_slot]);
+        idx = (uint8_t)((idx + 1) % 37);
+        entry_initials[entry_slot] = INIT_ALPHA[idx];
+        sfx_menu_move();
+        hud_dirty = 1;
+    } else if (joy_pressed & J_DOWN) {
+        uint8_t idx = init_char_idx(entry_initials[entry_slot]);
+        idx = (idx == 0) ? 36 : (uint8_t)(idx - 1);
+        entry_initials[entry_slot] = INIT_ALPHA[idx];
+        sfx_menu_move();
+        hud_dirty = 1;
+    } else if (joy_pressed & J_LEFT) {
+        if (entry_slot > 0) {
+            entry_slot--;
+            sfx_menu_move();
+            hud_dirty = 1;
+        }
+    } else if (joy_pressed & J_RIGHT) {
+        if (entry_slot < 2) {
+            entry_slot++;
+            sfx_menu_move();
+            hud_dirty = 1;
+        }
+    } else if (joy_pressed & J_B) {
+        if (entry_slot > 0) {
+            entry_slot--;
+            sfx_menu_move();
+            hud_dirty = 1;
+        }
+    } else if (joy_pressed & J_A) {
+        if (entry_slot < 2) {
+            entry_slot++;
+            sfx_menu_move();
+            hud_dirty = 1;
+        } else {
+            /* Lock in initials & persist to Battery SRAM! */
+            sram_insert_score(pending_lb, score, entry_initials);
+            sfx_gold_cube();
+            game_state = STATE_GAMEOVER;
+            call_render_init_screen(STATE_GAMEOVER);
+        }
+    } else if (joy_pressed & J_START) {
+        /* Instant confirm from any slot! */
+        sram_insert_score(pending_lb, score, entry_initials);
+        sfx_gold_cube();
+        game_state = STATE_GAMEOVER;
+        call_render_init_screen(STATE_GAMEOVER);
+    }
+}
+
+static void update_highscores(uint8_t joy_pressed) {
+    if (joy_pressed & (J_LEFT | J_UP)) {
+        hs_lb_cursor = (hs_lb_cursor == 0) ? (uint8_t)(NUM_LBS - 1) : (uint8_t)(hs_lb_cursor - 1);
+        sfx_menu_move();
+        hud_dirty = 1;
+    } else if (joy_pressed & (J_RIGHT | J_DOWN)) {
+        hs_lb_cursor = (uint8_t)((hs_lb_cursor + 1) % NUM_LBS);
+        sfx_menu_move();
+        hud_dirty = 1;
+    } else if (joy_pressed & (J_B | J_A | J_START)) {
+        sfx_menu_move();
+        game_state = STATE_TITLE;
+        call_render_init_screen(STATE_TITLE);
     }
 }
 
@@ -723,22 +832,16 @@ static void update_playing(uint8_t joy, uint8_t joy_pressed) {
         if (sparkles[i].timer > 0) sparkles[i].timer--;
     }
 
-    /* Time Attack countdown */
+    /* Time Attack 60s countdown */
     if (game_mode == MODE_TIME60) {
         if (time_frames > 0) {
             time_frames--;
-            if ((time_frames % 60u) == 0) hud_dirty = 1;
-        } else {
-            /* Time Up! */
-            game_state = STATE_GAMEOVER;
-            audio_stop();
-            sfx_skin_change();
-            if (score > save_data.hi_time60) {
-                save_data.hi_time60 = score;
-                new_best_flag = 1;
-                sram_save();
+            if ((time_frames % 60u) == 0) {
+                hud_dirty = 1;
+                if (time_frames > 0 && time_frames <= 300u) sfx_menu_move();
             }
-            call_render_init_screen(STATE_GAMEOVER);
+        } else {
+            game_finish_run(LB_LUMINO_60S, 1);
             return;
         }
     }
@@ -874,9 +977,9 @@ static void update_paused(uint8_t joy_pressed) {
             game_state = resume_state;
             call_render_init_screen(resume_state);
         } else if (pause_cursor == 1) {
-            if (game_mode == MODE_CUBE_TETRIS) call_tetris_start(cur_skin);
-            else if (game_mode == MODE_2048)   call_g2048_start(cur_skin);
-            else start_new_game(game_mode, (game_mode == MODE_CHALLENGE) ? 0 : cur_skin);
+            if (game_mode == MODE_CUBE_TETRIS) call_tetris_start(cur_skin, time_attack_flag);
+            else if (game_mode == MODE_2048)   call_g2048_start(cur_skin, time_attack_flag);
+            else start_new_game(game_mode, cur_skin);
         } else {
             audio_set_paused(0);
             game_state = STATE_TITLE;
@@ -890,9 +993,9 @@ static void update_paused(uint8_t joy_pressed) {
 static void update_gameover(uint8_t joy_pressed) {
     if (joy_pressed & (J_A | J_START)) {
         sfx_menu_confirm();
-        if (game_mode == MODE_CUBE_TETRIS) call_tetris_start(cur_skin);
-        else if (game_mode == MODE_2048)   call_g2048_start(cur_skin);
-        else start_new_game(game_mode, (game_mode == MODE_CHALLENGE) ? 0 : cur_skin);
+        if (game_mode == MODE_CUBE_TETRIS) call_tetris_start(cur_skin, time_attack_flag);
+        else if (game_mode == MODE_2048)   call_g2048_start(cur_skin, time_attack_flag);
+        else start_new_game(game_mode, cur_skin);
     } else if (joy_pressed & J_B) {
         sfx_menu_move();
         game_state = STATE_TITLE;
@@ -925,6 +1028,8 @@ void game_update(uint8_t joy, uint8_t joy_pressed) {
         case STATE_TETRIS:      call_tetris_update(joy, joy_pressed); break;
         case STATE_2048:        call_g2048_update(joy_pressed); break;
         case STATE_PAUSED:      update_paused(joy_pressed); break;
+        case STATE_INITIALS:    update_initials(joy_pressed); break;
+        case STATE_HIGHSCORES:  update_highscores(joy_pressed); break;
         case STATE_GAMEOVER:    update_gameover(joy_pressed); break;
         case STATE_JUKEBOX:     update_jukebox(joy_pressed); break;
         default: break;

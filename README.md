@@ -3,10 +3,12 @@
 > Three full 60fps Game Boy Color puzzle games in a single 128 KB cartridge — **LUMINO**, **CUBE TETRIS**, and **2048 PUZZLE** — unified by a real-time **RGB555 Theme Morphing** engine and an original **6-track, 4-channel GBC chiptune soundtrack** running in the hardware VBlank interrupt.
 
 <p align="center">
-  <img src="docs/screenshots/01_joes_gamebox_title.png" alt="Joe's Gamebox Title Screen" width="240" />
+  <img src="docs/screenshots/01_title_60s_modes.png" alt="Joe's Gamebox Title Screen" width="240" />
   <img src="docs/screenshots/05_lumino_morphed_tokyo.png" alt="Lumino Mode - Tokyo Neon" width="240" />
   <img src="docs/screenshots/05_tetris_gold_and_silver.png" alt="Cube Tetris - Gold & Silver 4x4 Monoliths" width="240" />
   <img src="docs/screenshots/03_2048_achieved.png" alt="2048 Puzzle - 2048 Achieved" width="240" />
+  <img src="docs/screenshots/03_initials_entry.png" alt="Arcade Initials Entry" width="240" />
+  <img src="docs/screenshots/06_hall_of_fame_persisted.png" alt="Hall of Fame Persistent Leaderboard" width="240" />
 </p>
 
 ---
@@ -19,7 +21,10 @@
 - **Overlapping 2×2 Squares & Chain Blocks**: Matching 2×2 monochrome squares light up; glowing **Chain/Special blocks** flood-fill all orthogonally connected same-color blocks.
 - **BPM-Locked Timeline Laser**: Glides pixel-by-pixel across all 16 columns locked mathematically to the music sequencer's 16th-note phase (`32 steps × 4 px = 128 px` — zero drift!), sweeping contiguous clusters simultaneously with a floating `+N` sweep counter badge, sparkle particles, Mega Combo multipliers, **Single-Color (+1,000)**, and **All-Clear (+10,000)** bonuses.
 - **Live RGB555 Track & Theme Morphing**: Automatically morphs into the next skin & soundtrack every **12 cleared squares** *or* after **~40 seconds** (tracked by the bottom `MRPH` bar) — smoothly crossfading all 32 CGB RGB555 colors over 24 frames, hot-swapping VRAM block art mid-fade, and dropping straight into the next BPM and track.
-- Also includes **LUMINO 60S** (60-second sprint) and **SKIN SELECT** (Single Skin endless mode).
+- **60-Second Sprint Mode for ALL 3 Games**: Toggle **`END` ↔ `60S`** right on the Title Menu (`Left`/`Right`) to play either classic Endless or a high-intensity 60-Second Sprint (with urgent 5-second countdown ticks and `TIME UP!` finish) across **Lumino**, **Cube Tetris**, and **2048 Puzzle**!
+- **Persistent Arcade Initials & Hall of Fame (`MBC5+RAM+BATTERY`)**:
+  - 6 separate **Top-3 Leaderboards** (Endless & 60s for each of the 3 games) with classic **3-letter Arcade Initials entry** (`A–Z`, `0–9`, space; remembers your last initials!) saved directly to battery-backed SRAM.
+  - Browse all 6 leaderboards and lifetime trophy stats (Best Gold Cubes, Silver Cubes, 2048 Tile, Max Lumino Combo) anytime from **HIGH SCORES** on the Title Menu.
 
 ### 2. CUBE TETRIS *(The New Tetris-Style Silver & Gold 4×4 Monoliths)*
 - **10×16 Playfield** with **7-bag randomizer**, **SRS-style wall & floor kicks**, **HOLD Piece (`SELECT`)**, **2-piece NEXT queue**, and a zero-VRAM hardware **Ghost Piece**.
@@ -55,11 +60,11 @@ Open **JUKEBOX ♪** from the Title Screen to browse all 6 tracks with live 4-ch
 
 | Button | Title Menu | Lumino | Cube Tetris | 2048 Puzzle | Jukebox Studio |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Left / Right** | Preview Skin & Track | Move (DAS) | Move (DAS) | Slide Left / Right | Switch Track & Skin |
+| **Left / Right** | Toggle `END`/`60S` (or Skin) | Move (DAS) | Move (DAS) | Slide Left / Right | Switch Track & Skin |
 | **Up / Down** | Move Cursor | Hard Drop / Soft Drop | Hard Drop / Soft Drop | Slide Up / Down | Select Channel |
 | **A** | Launch Mode | Rotate CW | Rotate CW (SRS) | — | Mute / Unmute Channel |
-| **B** | — | Rotate CCW | Rotate CCW (SRS) | **Undo Last Move** | Back to Title |
-| **SELECT** | Toggle Mute | Toggle Mute | **HOLD Piece** | **Morph Skin & Track** | Unmute All |
+| **B** | Toggle Mute | Rotate CCW | Rotate CCW (SRS) | **Undo Last Move** | Back to Title |
+| **SELECT** | Cycle Live Skin & Track | Toggle Mute | **HOLD Piece** | **Morph Skin & Track** | Unmute All |
 | **START** | Launch Mode | Pause | Pause | Pause | Back to Title |
 
 ---
