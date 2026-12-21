@@ -27,9 +27,9 @@
   - Browse all 6 leaderboards and lifetime trophy stats (Best Gold Cubes, Silver Cubes, 2048 Tile, Max Lumino Combo) anytime from **HIGH SCORES** on the Title Menu.
 
 ### 2. CUBE TETRIS *(The New Tetris-Style Silver & Gold 4×4 Monoliths)*
-- **10×16 Playfield** with **7-bag randomizer**, **SRS-style wall & floor kicks**, **HOLD Piece (`SELECT`)**, **2-piece NEXT queue**, and a zero-VRAM hardware **Ghost Piece**.
-- **Silver Cubes (Multisquares)**: Fill a 4×4 square using **4 complete intact tetrominoes of mixed shapes** → fuses into a sculpted 9-slice **Metallic Platinum-Silver Monolith** (`+800 × LV`) and awards **+2 bonus lines & +500 × LV** per sliced row.
-- **Gold Cubes (Monosquares)**: Fill a 4×4 square using **4 complete intact tetrominoes of the SAME shape** (e.g., 4 O's, 4 L's, 4 J's, 4 I's, 4 T's) → fuses into a blazing **24K Gold Monolith** (`+2,000 × LV`, rising Gold Fanfare, screen shake) and awards **+5 bonus lines & +1,500 × LV** per sliced row — plus **GOLD TETRIS JACKPOT** on 4-line clears!
+- **10×16 Playfield** with **7-bag randomizer**, **10-offset SRS wall/floor/downward tuck kicks**, **0.5s Guideline ground-slide lock delay** (up to 15 move/rotate resets even while holding Soft Drop), **HOLD Piece (`SELECT`)**, **2-piece NEXT queue**, and a zero-VRAM hardware **Ghost Piece**.
+- **Silver Cubes (Multisquares)**: Fill a 4×4 square using **4 complete intact tetrominoes of mixed shapes** → fuses into a sculpted 9-slice **Metallic Platinum-Silver Monolith** (`+5,000 × LV`) and awards **+2 bonus lines & +2,500 × LV** per sliced row (+`5,000 × LV` **Silver Tetris** bonus!).
+- **Gold Cubes (Monosquares)**: Fill a 4×4 square using **4 complete intact tetrominoes of the SAME shape** (e.g., 4 O's, 4 L's, 4 J's, 4 I's, 4 T's) → fuses into a blazing **24K Gold Monolith** (`+15,000 × LV`, rising Gold Fanfare, screen shake) and awards **+5 bonus lines & +6,000 × LV** per sliced row — plus a **`+20,000 × LV` GOLD TETRIS JACKPOT** on 4-line clears!
 - Remaining slices of a Gold/Silver cube preserve their metallic finish and dynamically update their 9-slice borders when cleared. Morphs seamlessly through all 6 skins & tracks every 12 lines.
 
 ### 3. 2048 PUZZLE

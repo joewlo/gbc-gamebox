@@ -237,16 +237,16 @@ static uint8_t tet_scan_cubes(void) {
 
                 if (is_gold) {
                     tet_gold_cubes++;
-                    score += 2000UL * (uint32_t)level;
-                    shake_timer = 10;
+                    score += 15000UL * (uint32_t)level;
+                    shake_timer = 12;
                     sfx_gold_cube();
-                    tet_banner("* GOLD CUBE +2000! *", 110);
+                    tet_banner("*GOLD CUBE +15000!* ", 120);
                 } else {
                     tet_silver_cubes++;
-                    score += 800UL * (uint32_t)level;
-                    shake_timer = 6;
+                    score += 5000UL * (uint32_t)level;
+                    shake_timer = 7;
                     sfx_silver_cube();
-                    tet_banner("SILVER CUBE +800!   ", 95);
+                    tet_banner("SILVER CUBE +5000!  ", 105);
                 }
 
                 if (score > hi_score) {
@@ -300,12 +300,14 @@ static void tet_clear_lines(void) {
     }
 
     if (cleared > 0) {
-        /* Authentic New Tetris huge Silver & Gold Cube line multipliers! */
+        /* Authentic New Tetris MASSIVE Silver & Gold Cube line-clear payouts! */
         static const uint16_t base_pts[5] = { 0, 100, 300, 500, 800 };
         uint32_t pts = (uint32_t)base_pts[cleared] * (uint32_t)level;
-        pts += (uint32_t)gold_rows * 1500UL * (uint32_t)level;
-        pts += (uint32_t)silver_rows * 500UL * (uint32_t)level;
+        pts += (uint32_t)gold_rows * 6000UL * (uint32_t)level;
+        pts += (uint32_t)silver_rows * 2500UL * (uint32_t)level;
         if (cleared == 4 && gold_rows > 0) {
+            pts += 20000UL * (uint32_t)level;
+        } else if (cleared == 4 && silver_rows > 0) {
             pts += 5000UL * (uint32_t)level;
         }
 
@@ -322,21 +324,25 @@ static void tet_clear_lines(void) {
         if (cleared > max_combo) max_combo = cleared;
 
         if (cleared == 4 && gold_rows > 0) {
-            shake_timer = 12;
+            shake_timer = 14;
             sfx_gold_cube();
-            tet_banner("GOLD TETRIS JACKPOT!", 120);
+            tet_banner("GOLD TETRIS JACKPOT!", 125);
+        } else if (cleared == 4 && silver_rows > 0) {
+            shake_timer = 10;
+            sfx_silver_cube();
+            tet_banner("SILVER TETRIS BONUS!", 110);
         } else if (cleared == 4) {
             shake_timer = 8;
             sfx_skin_change();
             tet_banner("   TETRIS! +800!    ", 90);
         } else if (gold_rows > 0) {
-            shake_timer = 6;
+            shake_timer = 7;
             sfx_gold_cube();
-            tet_banner("GOLD LINE BONUS! *  ", 90);
+            tet_banner("GOLD LINE +6000! *  ", 95);
         } else if (silver_rows > 0) {
-            shake_timer = 4;
+            shake_timer = 5;
             sfx_silver_cube();
-            tet_banner("SILVER LINE BONUS!  ", 80);
+            tet_banner("SILVER LINE +2500!  ", 85);
         } else {
             sfx_clear_burst(cleared);
         }
