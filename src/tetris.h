@@ -40,6 +40,7 @@ extern uint16_t tet_gold_cubes;
 extern uint16_t tet_silver_cubes;
 extern uint8_t  tet_board_dirty;
 extern uint8_t  tet_side_dirty;
+extern uint8_t  tet_lock_tm;
 
 /* Shape coordinate helper (returns 4 (dx,dy) pairs packed as (dy<<2)|dx in 4x4 local box) */
 void tet_get_cells(uint8_t shape, uint8_t rot, int8_t out_x[4], int8_t out_y[4]);

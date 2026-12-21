@@ -876,6 +876,8 @@ static void update_tetris_sprites_and_eq(void) {
     int8_t cx[4], cy[4];
     bank0_tet_get_cells(tet_cur_shape, tet_cur_rot, cx, cy);
     uint8_t opal = tet_shape_opal(tet_cur_shape);
+    /* Crisp tactile lock-in pulse in final 10 frames of the 30-frame ground slide window */
+    if (tet_lock_tm >= 20 && (tet_lock_tm & 2)) opal = 5;
 
     for (uint8_t i = 0; i < 4; i++) {
         int8_t bx = (int8_t)(tet_cur_x + cx[i]);

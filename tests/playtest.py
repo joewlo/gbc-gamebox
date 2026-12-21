@@ -110,13 +110,27 @@ def main():
     assert pyboy.memory[syms["_game_state"]] == 4, "Should be in STATE_GAMEOVER (4)!"
     save_shot(pyboy, "04_gameover_top3")
 
-    # ---- 2. Test CUBE TETRIS 60-SECOND SPRINT ----
+    # ---- 2. Test CUBE TETRIS 60-SECOND SPRINT + GROUND SLIDE (Extended Lock Delay!) ----
     press(pyboy, "b", hold=4, wait=20) # Back to Title
     press(pyboy, "up", hold=4, wait=6) # Cursor 1 (Cube Tetris, already toggled to 60S!)
     press(pyboy, "a", hold=4, wait=25)
     assert pyboy.memory[syms["_game_state"]] == 6, "Should be in STATE_TETRIS (6)!"
     assert pyboy.memory[syms["_time_attack_flag"]] == 1, "Cube Tetris should be in 60s mode!"
-    press(pyboy, "up", hold=3, wait=15) # Hard drop 1 piece
+
+    # Soft-drop piece ALL the way to the floor while holding DOWN, wait 18f on ground,
+    # then SLIDE left 2 cols on the floor & verify it stayed unlocked and slid cleanly!
+    pyboy.button_press("down")
+    tick_frames(pyboy, 48) # reaches floor AND stays grounded ~12f while DOWN is still held!
+    pyboy.button_release("down")
+    cx_before = pyboy.memory[syms["_tet_cur_x"]]
+    lock_before = pyboy.memory[syms["_tet_lock_tm"]]
+    assert lock_before > 0, "Piece should be grounded on floor!"
+    press(pyboy, "left", hold=3, wait=14)
+    press(pyboy, "left", hold=3, wait=6)
+    cx_after = pyboy.memory[syms["_tet_cur_x"]]
+    print(f"  [TETRIS] Ground Slide verified: x {cx_before} -> {cx_after} (lock_tm was {lock_before})")
+    assert cx_after < cx_before, f"Ground slide failed! x stayed {cx_before} -> {cx_after}"
+    press(pyboy, "up", hold=3, wait=15) # Hard drop to lock cleanly
     save_shot(pyboy, "05_tetris_60s")
 
     # Verify 60fps in Cube Tetris 60S

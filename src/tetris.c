@@ -29,6 +29,7 @@ uint16_t tet_gold_cubes   = 0;
 uint16_t tet_silver_cubes = 0;
 uint8_t  tet_board_dirty  = 1;
 uint8_t  tet_side_dirty   = 1;
+uint8_t  tet_lock_tm      = 0;
 
 /* Internal 7-bag, piece IDs, physics */
 static uint8_t  bag[7];
@@ -37,7 +38,8 @@ static uint8_t  next_pid     = 1;
 static uint8_t  next_cube_id = 1;
 static uint16_t tet_rng      = 0x7E71u;
 static uint16_t fall_acc     = 0;
-static uint8_t  lock_tm      = 0;
+static uint8_t  lock_resets  = 0;
+static int8_t   max_y_seen   = -2;
 static uint8_t  das_d        = 0;
 static uint8_t  das_t        = 0;
 static uint16_t next_skin_lines = 15;
@@ -131,7 +133,9 @@ static void spawn_piece(uint8_t shape) {
     tet_cur_x     = 3;
     tet_cur_y     = 0;
     fall_acc      = 0;
-    lock_tm       = 0;
+    tet_lock_tm   = 0;
+    lock_resets   = 0;
+    max_y_seen    = 0;
 
     if (!tet_can_place(tet_cur_shape, tet_cur_rot, tet_cur_x, tet_cur_y)) {
         tet_gameover(0);
@@ -491,12 +495,12 @@ void tetris_update(uint8_t joy, uint8_t joy_pressed) {
         return;
     }
 
-    /* Horizontal movement with crisp DAS */
+    /* Horizontal movement with crisp DAS + Guideline Ground-Slide Move-Reset! */
     int8_t dx = 0;
     if (joy_pressed & J_LEFT) {
-        dx = -1; das_d = J_LEFT; das_t = 10;
+        dx = -1; das_d = J_LEFT; das_t = 8;
     } else if (joy_pressed & J_RIGHT) {
-        dx = 1; das_d = J_RIGHT; das_t = 10;
+        dx = 1; das_d = J_RIGHT; das_t = 8;
     } else if (das_d && (joy & das_d)) {
         if (das_t > 0) das_t--;
         if (das_t == 0) {
@@ -511,34 +515,45 @@ void tetris_update(uint8_t joy, uint8_t joy_pressed) {
         if (tet_can_place(tet_cur_shape, tet_cur_rot, (int8_t)(tet_cur_x + dx), tet_cur_y)) {
             tet_cur_x += dx;
             update_ghost();
-            if (lock_tm > 0 && lock_tm < 18) lock_tm = 0; /* generous move-reset on ground */
+            /* Extended Placement Lock Down: sliding on the ground resets lock delay (up to 15 times)! */
+            if (tet_lock_tm > 0 && lock_resets < 15) {
+                tet_lock_tm = 0;
+                lock_resets++;
+            }
             sfx_move();
         }
     }
 
-    /* Rotation with SRS-style Wall & Floor Kicks! */
+    /* Rotation with full 10-offset SRS Wall, Floor & Downward T-Spin / Overhang Tuck Kicks! */
     if (joy_pressed & (J_A | J_B)) {
         uint8_t new_rot = (joy_pressed & J_A)
                           ? (uint8_t)((tet_cur_rot + 1) & 3)
                           : (uint8_t)((tet_cur_rot + 3) & 3);
-        static const int8_t kick_x[6] = { 0, -1, 1, -2, 2, 0 };
-        static const int8_t kick_y[6] = { 0,  0, 0,  0, 0, -1 };
-        for (uint8_t k = 0; k < 6; k++) {
+        static const int8_t kick_x[10] = { 0, -1, 1,  0, -1, 1, -2, 2, -1,  1 };
+        static const int8_t kick_y[10] = { 0,  0, 0,  1,  1, 1,  0, 0, -1, -1 };
+        for (uint8_t k = 0; k < 10; k++) {
             int8_t nx = (int8_t)(tet_cur_x + kick_x[k]);
             int8_t ny = (int8_t)(tet_cur_y + kick_y[k]);
             if (tet_can_place(tet_cur_shape, new_rot, nx, ny)) {
                 tet_cur_rot = new_rot;
                 tet_cur_x = nx;
                 tet_cur_y = ny;
+                if (tet_cur_y > max_y_seen) {
+                    max_y_seen = tet_cur_y;
+                    lock_resets = 0;
+                }
                 update_ghost();
-                if (lock_tm > 0 && lock_tm < 18) lock_tm = 0;
+                if (tet_lock_tm > 0 && lock_resets < 15) {
+                    tet_lock_tm = 0;
+                    lock_resets++;
+                }
                 sfx_rotate();
                 break;
             }
         }
     }
 
-    /* Hard Drop (UP) */
+    /* Hard Drop (UP) — instant lock */
     if (joy_pressed & J_UP) {
         uint8_t dist = (uint8_t)(tet_ghost_y - tet_cur_y);
         tet_cur_y = tet_ghost_y;
@@ -550,21 +565,25 @@ void tetris_update(uint8_t joy, uint8_t joy_pressed) {
         return;
     }
 
-    /* Gravity + Soft Drop */
+    /* Gravity + Soft Drop (DOWN slides piece fast to floor WITHOUT instant-locking!) */
     uint16_t grav;
     if (joy & J_DOWN) {
-        grav = 0x5000u; /* Snappy soft drop */
+        grav = 0x5800u; /* Snappy soft drop */
     } else {
         uint8_t lv = (level > 14) ? 14 : level;
         grav = (uint16_t)(0x0680u + (uint16_t)(lv - 1) * 0x0380u);
     }
 
     if (tet_can_place(tet_cur_shape, tet_cur_rot, tet_cur_x, (int8_t)(tet_cur_y + 1))) {
-        lock_tm = 0;
+        tet_lock_tm = 0;
         uint16_t prev = fall_acc;
         fall_acc += grav;
         if (fall_acc < prev) {
             tet_cur_y++;
+            if (tet_cur_y > max_y_seen) {
+                max_y_seen = tet_cur_y;
+                lock_resets = 0; /* Dropping to a new lower row refreshes all 15 slide resets! */
+            }
             if (joy & J_DOWN) {
                 score += 1;
                 if (score > hi_score) hi_score = score;
@@ -572,9 +591,9 @@ void tetris_update(uint8_t joy, uint8_t joy_pressed) {
             }
         }
     } else {
-        lock_tm++;
-        uint8_t limit = (joy & J_DOWN) ? 6 : 24;
-        if (lock_tm >= limit) {
+        /* Full 30-frame (0.5s) slide & tuck window even while holding Soft Drop! */
+        tet_lock_tm++;
+        if (tet_lock_tm >= 30) {
             lock_piece();
         }
     }
