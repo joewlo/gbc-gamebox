@@ -6,6 +6,7 @@
 #include "render.h"
 #include "tetris.h"
 #include "g2048.h"
+#include "columns.h"
 #include "audio.h"
 #include "game.h"
 
@@ -116,6 +117,22 @@ void bank0_load_tetris_palettes(void) {
     last_shimmer_key = 0xFF;
 }
 
+void bank0_load_columns_palettes(void) {
+    if (_cpu != CGB_TYPE) return;
+
+    uint16_t cbg[16];
+    uint16_t cobj[24];
+    uint8_t saved = _current_bank;
+    SWITCH_ROM(ASSETS_BANK);
+    memcpy(cbg,  columns_bg_palettes,  sizeof(cbg));
+    memcpy(cobj, columns_obj_palettes, sizeof(cobj));
+    SWITCH_ROM(saved);
+
+    memcpy(&cur_bg_pal[PAL_BLK_A * 4], cbg, sizeof(cbg));
+    set_bkg_palette(PAL_BLK_A, 4, cbg);
+    set_sprite_palette(0, 6, cobj);
+}
+
 /* Gleaming CGB hardware palette shimmer for Silver & Gold 4x4 Monoliths (zero VRAM cost!) */
 void bank0_apply_cube_shimmer(uint8_t forge_tm, uint8_t forge_gold, uint8_t bar_pulse) {
     if (_cpu != CGB_TYPE || morph_active) return;
@@ -158,11 +175,12 @@ void bank0_apply_cube_shimmer(uint8_t forge_tm, uint8_t forge_gold, uint8_t bar_
     }
 }
 
-/* Begin an 8-step smooth RGB555 crossfade into target_skin, then beat-drop into its track! */
-void bank0_start_skin_morph(uint8_t target_skin, uint8_t use_metallic_pals) {
+/* Begin an 8-step smooth RGB555 crossfade into target_skin, then beat-drop into its track!
+   pal_mode: 0 = Lumino skin palettes, 1 = Metallic Silver/Gold (Tetris/2048), 2 = Columns 6-Jewels */
+void bank0_start_skin_morph(uint8_t target_skin, uint8_t pal_mode) {
     if (target_skin >= NUM_SKINS) target_skin = 0;
     morph_target   = target_skin;
-    morph_metallic = use_metallic_pals;
+    morph_metallic = pal_mode;
     morph_step     = 0;
     morph_div      = 0;
 
@@ -171,9 +189,11 @@ void bank0_start_skin_morph(uint8_t target_skin, uint8_t use_metallic_pals) {
     uint8_t saved = _current_bank;
     SWITCH_ROM(ASSETS_BANK);
     memcpy(morph_to_bg, skin_bg_palettes[target_skin], sizeof(morph_to_bg));
-    if (use_metallic_pals) {
+    if (pal_mode == 1) {
         memcpy(&morph_to_bg[PAL_MARK_A * 4], metallic_silver_pal, 8);
         memcpy(&morph_to_bg[PAL_MARK_B * 4], metallic_gold_pal,   8);
+    } else if (pal_mode == 2) {
+        memcpy(&morph_to_bg[PAL_BLK_A * 4], columns_bg_palettes, 32);
     }
     SWITCH_ROM(saved);
 
@@ -218,10 +238,11 @@ void bank0_update_skin_morph(void) {
     } else {
         /* Morph complete -> lock in final skin palettes & drop right into the new track! */
         uint8_t target = morph_target;
-        uint8_t use_m  = morph_metallic;
+        uint8_t pmode  = morph_metallic;
         cur_skin = target;
         bank0_load_skin(target);
-        if (use_m) bank0_load_tetris_palettes();
+        if (pmode == 1)      bank0_load_tetris_palettes();
+        else if (pmode == 2) bank0_load_columns_palettes();
         audio_play_song(target);
         hud_dirty = 1;
     }
@@ -309,5 +330,19 @@ void call_g2048_update(uint8_t joy_pressed) {
     uint8_t saved = _current_bank;
     SWITCH_ROM(G2048_BANK);
     g2048_update(joy_pressed);
+    SWITCH_ROM(saved);
+}
+
+void call_columns_start(uint8_t start_skin, uint8_t is_60s) {
+    uint8_t saved = _current_bank;
+    SWITCH_ROM(COLUMNS_BANK);
+    columns_start(start_skin, is_60s);
+    SWITCH_ROM(saved);
+}
+
+void call_columns_update(uint8_t joy, uint8_t joy_pressed) {
+    uint8_t saved = _current_bank;
+    SWITCH_ROM(COLUMNS_BANK);
+    columns_update(joy, joy_pressed);
     SWITCH_ROM(saved);
 }

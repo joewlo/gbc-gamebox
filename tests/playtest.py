@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Automated headless PyBoy verification for JOE'S GAMEBOX 3-in-1 (v4):
-  1. Title Screen with END / 60S toggles for all 3 games + Hall of Fame entry
-  2. 2048 60-Second Sprint -> TIME UP -> Arcade 3-Letter Initials Entry ("JWL") -> Battery SRAM save
-  3. Cube Tetris 60-Second Sprint -> T:60 HUD + Gold/Silver Cube fusion + 60fps
-  4. Lumino 60-Second Sprint + Endless RGB555 Track Morphing + 180/180 60fps audio lock
-  5. COLD REBOOT SRAM PERSISTENCE TEST: Reboot fresh PyBoy with saved RAM and verify
-     "JWL" + exact score appear on the Hall of Fame Leaderboard!
+Automated headless PyBoy verification for JOE'S GAMEBOX 4-in-1 (v5):
+  1. 4-in-1 Title Screen with END / 60S toggles for all 4 games + Hall of Fame
+  2. Columns Endless: Diagonal Match + Cascade Chain x2+ + Magic Jewel Wipe + 180/180 60fps
+  3. 2048 60-Second Sprint -> TIME UP -> Arcade 3-Letter Initials Entry ("JWL")
+  4. Cube Tetris 60-Second Sprint -> Ground Slide + Gold Cube Forge Sheen + 180/180 60fps
+  5. Lumino 60-Second Sprint -> 180/180 60fps audio lock
+  6. COLD REBOOT SRAM PERSISTENCE TEST: Columns 60S -> Initials "JWL" -> reboot ->
+     verify "JWL" + score persist on Hall of Fame 08/08 COLUMNS 60 SEC!
 """
 
 import io
@@ -67,12 +68,98 @@ def main():
     print(f"  [AUDIO] Title NR52 = 0x{nr52:02X}")
     assert (nr52 & 0x80) != 0 and (nr52 & 0x0F) != 0
 
-    # Toggle 2048 to 60S on Title Screen and capture title!
+    # Toggle Cube Tetris & 2048 to 60S, highlight Columns on 4-in-1 Title Screen and capture!
     press(pyboy, "down", hold=4, wait=6) # Cube Tetris
     press(pyboy, "right", hold=4, wait=6) # Cube Tetris -> 60S
     press(pyboy, "down", hold=4, wait=6) # 2048 Puzzle
     press(pyboy, "right", hold=4, wait=6) # 2048 Puzzle -> 60S
-    save_shot(pyboy, "01_title_60s_modes")
+    press(pyboy, "down", hold=4, wait=6) # Columns
+    save_shot(pyboy, "01_title_4in1")
+
+    # ---- 0. Test COLUMNS (6-Jewel Temple Match-3 + Diagonal + Chain x2 + Magic Jewel + 60fps) ----
+    press(pyboy, "a", hold=4, wait=25)
+    assert pyboy.memory[syms["_game_state"]] == 10, "Should be in STATE_COLUMNS (10)!"
+
+    # Test A/B cycling & movement
+    c0, c1, c2 = (pyboy.memory[syms["_col_cur"] + i] for i in range(3))
+    press(pyboy, "a", hold=3, wait=6)
+    n0, n1, n2 = (pyboy.memory[syms["_col_cur"] + i] for i in range(3))
+    assert (n0, n1, n2) == (c2, c0, c1), f"Columns A-cycle failed: {(c0,c1,c2)} -> {(n0,n1,n2)}"
+
+    # Deterministically seed board for DIAGONAL \ RUBY MATCH -> CASCADE -> CHAIN x2 HORIZONTAL EMERALD!
+    cb_addr = syms["_col_board"]
+    for i in range(14 * 6):
+        pyboy.memory[cb_addr + i] = 0
+    # Row 13 (bottom): [2(E), 2(E), 1(R), 4(T), 3(S), 5(A)]
+    for c, v in enumerate([2, 2, 1, 4, 3, 5]):
+        pyboy.memory[cb_addr + 13 * 6 + c] = v
+    # Row 12:          [4(T), 1(R), 2(E), 5(A), 6(P), 4(T)]
+    for c, v in enumerate([4, 1, 2, 5, 6, 4]):
+        pyboy.memory[cb_addr + 12 * 6 + c] = v
+    # Row 11:          [0,    3(S), 4(T), 6(P), 3(S), 0   ]
+    for c, v in enumerate([0, 3, 4, 6, 3, 0]):
+        pyboy.memory[cb_addr + 11 * 6 + c] = v
+    pyboy.memory[syms["_col_board_dirty"]] = 1
+    pyboy.memory[syms["_col_cur_x"]] = 0
+    pyboy.memory[syms["_col_cur_y"]] = 2
+    pyboy.memory[syms["_col_cur"] + 0] = 3
+    pyboy.memory[syms["_col_cur"] + 1] = 5
+    pyboy.memory[syms["_col_cur"] + 2] = 1 # Bottom Ruby completes (11,0)-(12,1)-(13,2) diagonal!
+    tick_frames(pyboy, 4)
+    save_shot(pyboy, "07_columns_gameplay")
+
+    # Hard drop -> triggers Diagonal \ Flash -> Cascade -> Chain x2 Horizontal Emerald!
+    press(pyboy, "up", hold=2, wait=4)
+    assert pyboy.memory[syms["_col_phase"]] == 1, "Should be flashing matched diagonal!"
+    save_shot(pyboy, "07b_columns_diag_flash")
+    tick_frames(pyboy, 36) # Finish flash, gravity drop, Chain x2 flash & erase!
+    max_ch = pyboy.memory[syms["_col_max_chain"]]
+    gems_cl = read_u16(pyboy, syms["_col_gems_cleared"])
+    sc_col = read_u32(pyboy, syms["_score"])
+    print(f"  [COLUMNS] Diagonal + Cascade Chain verified: max_chain={max_ch}, gems={gems_cl}, score={sc_col}")
+    assert max_ch >= 2, f"Expected Chain x2+, got {max_ch}!"
+    assert gems_cl >= 6, f"Expected >= 6 gems cleared, got {gems_cl}!"
+    save_shot(pyboy, "07c_columns_chain_x2")
+
+    # Deterministically test MAGIC JEWEL WIPE!
+    pyboy.memory[cb_addr + 13 * 6 + 2] = 3 # Sapphire at col 2 bottom
+    pyboy.memory[cb_addr + 13 * 6 + 0] = 3
+    pyboy.memory[cb_addr + 12 * 6 + 4] = 3
+    pyboy.memory[cb_addr + 11 * 6 + 5] = 3
+    pyboy.memory[syms["_col_board_dirty"]] = 1
+    pyboy.memory[syms["_col_cur_x"]] = 2
+    pyboy.memory[syms["_col_cur_y"]] = 1
+    pyboy.memory[syms["_col_cur"] + 0] = 7
+    pyboy.memory[syms["_col_cur"] + 1] = 7
+    pyboy.memory[syms["_col_cur"] + 2] = 7
+    tick_frames(pyboy, 4)
+    press(pyboy, "up", hold=2, wait=6)
+    save_shot(pyboy, "07d_columns_magic_wipe")
+    tick_frames(pyboy, 28)
+    sapphires_left = sum(1 for i in range(14 * 6) if (pyboy.memory[cb_addr + i] & 0x0F) == 3)
+    print(f"  [COLUMNS] Magic Jewel Wipe verified: sapphires_left={sapphires_left}, score={read_u32(pyboy, syms['_score'])}")
+    assert sapphires_left == 0, f"Magic Jewel should have wiped all Sapphire gems, left={sapphires_left}"
+
+    # Verify locked 60fps in Columns!
+    fc_addr = syms["_frame_counter"]
+    fc0 = read_u16(pyboy, fc_addr)
+    for f in range(180):
+        if f % 8 == 0: pyboy.button_press("a" if (f // 8) % 2 == 0 else "left")
+        if f % 8 == 3: pyboy.button_release("a" if (f // 8) % 2 == 0 else "left")
+        pyboy.tick(1, True)
+    pyboy.button_release("a")
+    pyboy.button_release("left")
+    tick_frames(pyboy, 4)
+    fc1 = read_u16(pyboy, fc_addr)
+    print(f"  [PERF] Columns 6-Jewel Move   : frames={fc1-fc0-4}/180")
+    assert fc1 - fc0 - 4 == 180
+
+    # Return to Title -> cursor is still on Columns (3), go Up 1 to 2048 Puzzle (2, already 60S)!
+    press(pyboy, "start", hold=4, wait=8)
+    press(pyboy, "down", hold=4, wait=6)
+    press(pyboy, "down", hold=4, wait=6)
+    press(pyboy, "a", hold=4, wait=20) # Back to Title
+    press(pyboy, "up", hold=4, wait=6) # Cursor 2 (2048 Puzzle, 60S)
 
     # ---- 1. Launch 2048 60-SECOND SPRINT (cursor 2, 60S) ----
     press(pyboy, "a", hold=4, wait=25)
@@ -210,13 +297,14 @@ def main():
     pyboy2 = PyBoy(str(ROM_PATH), window="null", sound_emulated=True, cgb=True)
     pyboy2.set_emulation_speed(0)
     tick_frames(pyboy2, 95)
-    # Launch 2048 60S, score, enter initials "JWL", save RAM via pyboy2.stop(save=True)!
+    # Launch COLUMNS 60S (cursor 3, right -> 60S), score, enter initials "JWL", save RAM via pyboy2.stop(save=True)!
+    press(pyboy2, "down", hold=4, wait=6)
     press(pyboy2, "down", hold=4, wait=6)
     press(pyboy2, "down", hold=4, wait=6)
     press(pyboy2, "right", hold=4, wait=6)
     press(pyboy2, "a", hold=4, wait=25)
-    for d in ("left", "down", "right", "down"):
-        press(pyboy2, d, hold=3, wait=10)
+    assert pyboy2.memory[syms["_game_state"]] == 10 and pyboy2.memory[syms["_time_attack_flag"]] == 1
+    press(pyboy2, "up", hold=3, wait=12)
     pyboy2.memory[syms["_score"]] = 123
     pyboy2.memory[syms["_score"] + 1] = 4  # score = 1147
     pyboy2.memory[tf_addr] = 2
@@ -234,22 +322,23 @@ def main():
     pyboy3 = PyBoy(str(ROM_PATH), window="null", sound_emulated=True, cgb=True)
     pyboy3.set_emulation_speed(0)
     tick_frames(pyboy3, 95)
-    # Open HIGH SCORES (cursor 3: Down x3, A), browse to LB 5 (2048 60 SEC: Left x1)
+    # Open HIGH SCORES (cursor 4: Down x4, A), browse to LB 7 (COLUMNS 60 SEC: Left x1)
+    press(pyboy3, "down", hold=4, wait=6)
     press(pyboy3, "down", hold=4, wait=6)
     press(pyboy3, "down", hold=4, wait=6)
     press(pyboy3, "down", hold=4, wait=6)
     press(pyboy3, "a", hold=4, wait=20)
     assert pyboy3.memory[syms["_game_state"]] == 9, "Should be in STATE_HIGHSCORES (9)!"
-    press(pyboy3, "left", hold=4, wait=15) # Wraps 0 -> 5 (2048 60 SEC)
+    press(pyboy3, "left", hold=4, wait=15) # Wraps 0 -> 7 (COLUMNS 60 SEC)
     save_shot(pyboy3, "06_hall_of_fame_persisted")
 
-    # Verify save_data.lb[5][0] in WRAM has initials "JWL" and score 1147!
+    # Verify save_data.lb[7][0] in WRAM has initials "JWL" and score >= 1147!
     sd_addr = syms["_save_data"]
-    # magic(4) + lb[5][0] offset = 4 + 5 * 3 * 8 = 124
-    ent_addr = sd_addr + 4 + 5 * 3 * 8
+    # magic(4) + lb[7][0] offset = 4 + 7 * 3 * 8 = 172
+    ent_addr = sd_addr + 4 + 7 * 3 * 8
     persisted_score = read_u32(pyboy3, ent_addr)
     persisted_init  = bytes(pyboy3.memory[ent_addr + 4 + i] for i in range(3)).decode("ascii")
-    print(f"  [SRAM] After COLD REBOOT -> 2048 60S #1: {persisted_init} {persisted_score}")
+    print(f"  [SRAM] After COLD REBOOT -> COLUMNS 60S #1: {persisted_init} {persisted_score}")
     assert persisted_init == "JWL", f"Expected persisted initials 'JWL', got {persisted_init!r}!"
     assert persisted_score >= 1147, f"Expected persisted score >= 1147, got {persisted_score}!"
     pyboy3.stop(save=False)
@@ -259,7 +348,7 @@ def main():
     if sav_path.exists():
         sav_path.unlink()
 
-    print("ALL 60S MODES, INITIALS ENTRY & COLD-REBOOT SRAM PERSISTENCE TESTS PASSED!")
+    print("ALL 4 GAMES, COLUMNS CHAINS/MAGIC JEWEL, 60S MODES & COLD-REBOOT SRAM TESTS PASSED!")
 
 if __name__ == "__main__":
     main()

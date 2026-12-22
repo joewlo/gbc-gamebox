@@ -3,16 +3,18 @@
 
 #include <stdint.h>
 
-#define SRAM_MAGIC 0x4A474234UL /* "JGB4" (Joe's Gamebox v4: 6x Top-3 + Initials) */
+#define SRAM_MAGIC 0x4A474235UL /* "JGB5" (Joe's Gamebox v5: 8x Top-3 + Initials + Columns) */
 
-/* 6 Leaderboard slots (3 games x Endless/60s) */
+/* 8 Leaderboard slots (4 games x Endless/60s) */
 #define LB_LUMINO_END  0
 #define LB_LUMINO_60S  1
 #define LB_TETRIS_END  2
 #define LB_TETRIS_60S  3
 #define LB_2048_END    4
 #define LB_2048_60S    5
-#define NUM_LBS        6
+#define LB_COLUMNS_END 6
+#define LB_COLUMNS_60S 7
+#define NUM_LBS        8
 #define LB_TOP_N       3
 
 typedef struct {
@@ -29,6 +31,7 @@ typedef struct {
     uint16_t   best_gold;
     uint16_t   best_silver;
     uint16_t   best_tile_2048;
+    uint8_t    best_chain_col;
     uint8_t    best_level;
     uint8_t    last_skin;
     uint16_t   checksum;

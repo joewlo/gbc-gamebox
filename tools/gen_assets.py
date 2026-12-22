@@ -1105,9 +1105,87 @@ BASE_TILES.extend([
         "111111..",
         "........",
     ],
+    # 103..109: 6 Distinct Faceted Columns Jewels + Flashing Magic Jewel!
+    # 103: GEM 1 — RUBY (Faceted Octagon)
+    [
+        "..3333..",
+        ".332231.",
+        "33233221",
+        "32333221",
+        "32322221",
+        "32222211",
+        ".211111.",
+        "..1111..",
+    ],
+    # 104: GEM 2 — EMERALD (Sharp Diamond Cut)
+    [
+        "...33...",
+        "..3321..",
+        ".332221.",
+        "33233221",
+        "32232211",
+        ".222211.",
+        "..2111..",
+        "...11...",
+    ],
+    # 105: GEM 3 — SAPPHIRE (Royal Shield/Hexagon)
+    [
+        ".333333.",
+        "33222231",
+        "32333221",
+        "32322221",
+        ".322221.",
+        ".222211.",
+        "..2111..",
+        "...11...",
+    ],
+    # 106: GEM 4 — TOPAZ (Radiant Beveled Square)
+    [
+        "33333331",
+        "33222221",
+        "32333321",
+        "32322321",
+        "32322321",
+        "32333311",
+        "32222111",
+        "11111111",
+    ],
+    # 107: GEM 5 — AMETHYST (Imperial Crown / Triangle Cut)
+    [
+        "...33...",
+        "..3321..",
+        "..3221..",
+        ".332321.",
+        ".323321.",
+        "33222221",
+        "32222211",
+        "11111111",
+    ],
+    # 108: GEM 6 — PEARL / OPAL (Pure Radiant Snow-White Moon-Pearl!)
+    [
+        "..3333..",
+        ".333333.",
+        "33333331",
+        "33323331",
+        "33333321",
+        "33333211",
+        ".332211.",
+        "..1111..",
+    ],
+    # 109: GEM 7 — MAGIC JEWEL (Radiant 4-Point Star Prism!)
+    [
+        "...33...",
+        ".2.33.2.",
+        "..3333..",
+        "33322333",
+        "33322333",
+        "..3333..",
+        ".2.33.2.",
+        "...33...",
+    ],
 ])
 
-assert len(BASE_TILES) == 103, f"Expected 103 base tiles, got {len(BASE_TILES)}"
+assert len(BASE_TILES) == 110, f"Expected 110 base tiles, got {len(BASE_TILES)}"
 
 # ---------------------------------------------------------------------------
 # 6 Distinct Lumina Skins (Tilesets + Palettes + Metadata)
@@ -2255,6 +2333,10 @@ SHARED_SPRITE_TILES.append([
     "33....33",
 ])
 
+# 23..29: Columns Active 3-Gem Pillar Sprites (keeps transparent outer bevel corners!)
+for gem_idx in range(103, 110):
+    SHARED_SPRITE_TILES.append(BASE_TILES[gem_idx])
+
 # Metallic Silver & 24K Gold Monolith palettes for Cube Tetris mode!
 METALLIC_SILVER_PAL = [hex555(c) for c in ["#141A24", "#687A90", "#C0D4E8", "#FFFFFF"]]
 METALLIC_GOLD_PAL   = [hex555(c) for c in ["#281200", "#B86800", "#FFD020", "#FFFFC8"]]
@@ -2265,6 +2347,22 @@ TETRIS_OBJ_PALS = [
     [hex555(c) for c in ["#000000", "#108838", "#48F878", "#E0FFE8"]], # 3: S (Emerald)
     [hex555(c) for c in ["#000000", "#A81820", "#FF4838", "#FFD0B0"]], # 4: Z/L (Ruby/Orange)
     [hex555(c) for c in ["#000000", "#3858A8", "#98C8FF", "#FFFFFF"]], # 5: J / Ghost / Sparkle
+]
+
+# Vivid 6-Jewel Palettes for COLUMNS Mode (BG slots 2..5 + OBJ slots 0..5!)
+COLUMNS_BG_GEM_PALS = [
+    [hex555(c) for c in ["#090F28", "#981024", "#FF2848", "#FFD0DC"]], # PAL 2: Ruby Crimson
+    [hex555(c) for c in ["#090F28", "#0E7830", "#30F070", "#D8FFE4"]], # PAL 3: Emerald Green
+    [hex555(c) for c in ["#090F28", "#082498", "#1878FF", "#98D4FF"]], # PAL 4: Royal Cobalt Sapphire
+    [hex555(c) for c in ["#090F28", "#B06000", "#FFD820", "#FFFFD0"]], # PAL 5: Topaz 24K Gold
+]
+COLUMNS_OBJ_GEM_PALS = [
+    [hex555(c) for c in ["#000000", "#981024", "#FF2848", "#FFD0DC"]], # 0: Ruby
+    [hex555(c) for c in ["#000000", "#0E7830", "#30F070", "#D8FFE4"]], # 1: Emerald
+    [hex555(c) for c in ["#000000", "#082498", "#1878FF", "#98D4FF"]], # 2: Royal Cobalt Sapphire
+    [hex555(c) for c in ["#000000", "#B06000", "#FFD820", "#FFFFD0"]], # 3: Topaz
+    [hex555(c) for c in ["#000000", "#7818A8", "#F048FF", "#FFE0FF"]], # 4: Amethyst
+    [hex555(c) for c in ["#000000", "#687898", "#D0DCE8", "#FFFFFF"]], # 5: Snow-White Pearl
 ]
 
 def format_byte_array(data, indent="    "):
@@ -2397,6 +2495,13 @@ def main():
 #define TILE_CARD_BL     100
 #define TILE_CARD_B      101
 #define TILE_CARD_BR     102
+#define TILE_GEM_1       103
+#define TILE_GEM_2       104
+#define TILE_GEM_3       105
+#define TILE_GEM_4       106
+#define TILE_GEM_5       107
+#define TILE_GEM_6       108
+#define TILE_GEM_MAGIC   109
 
 /* Skin-swappable BG tile indices (112..127) */
 #define TILE_WELL_EMPTY  112
@@ -2431,6 +2536,8 @@ def main():
 #define SPR_PLUS         20
 #define SPR_TET_BLK      21
 #define SPR_TET_GHOST    22
+#define SPR_GEM_1        23
+#define SPR_GEM_MAGIC    29
 
 /* BG palette slots */
 #define PAL_UI           0
@@ -2464,6 +2571,8 @@ extern const uint16_t skin_obj_palettes[{len(SKINS)}][24];
 extern const uint16_t metallic_silver_pal[4];
 extern const uint16_t metallic_gold_pal[4];
 extern const uint16_t tetris_obj_palettes[24];
+extern const uint16_t columns_bg_palettes[16];
+extern const uint16_t columns_obj_palettes[24];
 
 extern const char skin_names[{len(SKINS)}][11];
 extern const char skin_subtitles[{len(SKINS)}][15];
@@ -2542,6 +2651,16 @@ extern const uint8_t skin_bpms[{len(SKINS)}];
     c_lines.append("const uint16_t tetris_obj_palettes[24] = {")
     flat_tet_obj = [w for pal in TETRIS_OBJ_PALS for w in pal]
     c_lines.append(format_u16_array(flat_tet_obj, "    "))
+    c_lines.append("};")
+    c_lines.append("")
+
+    c_lines.append("const uint16_t columns_bg_palettes[16] = {")
+    flat_col_bg = [w for pal in COLUMNS_BG_GEM_PALS for w in pal]
+    c_lines.append(format_u16_array(flat_col_bg, "    "))
+    c_lines.append("};")
+    c_lines.append("const uint16_t columns_obj_palettes[24] = {")
+    flat_col_obj = [w for pal in COLUMNS_OBJ_GEM_PALS for w in pal]
+    c_lines.append(format_u16_array(flat_col_obj, "    "))
     c_lines.append("};")
     c_lines.append("")
 

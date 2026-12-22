@@ -15,7 +15,7 @@ uint8_t  time_attack_flag = 0;
 uint8_t  time_up_flag     = 0;
 uint8_t  cur_skin         = 0;
 uint8_t  menu_cursor      = 0;
-uint8_t  menu_submode[3]  = {0, 0, 0};
+uint8_t  menu_submode[4]  = {0, 0, 0, 0};
 uint8_t  pause_cursor     = 0;
 uint8_t  juke_ch_cursor   = 0;
 uint8_t  hs_lb_cursor     = 0;
@@ -607,16 +607,16 @@ void game_init(void) {
 
 static void update_title(uint8_t joy_pressed) {
     if (joy_pressed & J_UP) {
-        menu_cursor = (menu_cursor == 0) ? 5 : (uint8_t)(menu_cursor - 1);
+        menu_cursor = (menu_cursor == 0) ? 6 : (uint8_t)(menu_cursor - 1);
         sfx_menu_move();
         hud_dirty = 1;
     } else if (joy_pressed & J_DOWN) {
-        menu_cursor = (uint8_t)((menu_cursor + 1) % 6);
+        menu_cursor = (uint8_t)((menu_cursor + 1) % 7);
         sfx_menu_move();
         hud_dirty = 1;
     } else if (joy_pressed & (J_LEFT | J_RIGHT)) {
-        if (menu_cursor <= 2) {
-            /* Toggle ENDLESS <-> 60 SEC for Lumino, Cube Tetris, and 2048! */
+        if (menu_cursor <= 3) {
+            /* Toggle ENDLESS <-> 60 SEC for Lumino, Cube Tetris, 2048, and Columns! */
             menu_submode[menu_cursor] ^= 1;
             sfx_menu_move();
             hud_dirty = 1;
@@ -650,10 +650,12 @@ static void update_title(uint8_t joy_pressed) {
         } else if (menu_cursor == 2) {
             call_g2048_start(cur_skin, menu_submode[2]);
         } else if (menu_cursor == 3) {
+            call_columns_start(cur_skin, menu_submode[3]);
+        } else if (menu_cursor == 4) {
             hs_lb_cursor = 0;
             game_state = STATE_HIGHSCORES;
             call_render_init_screen(STATE_HIGHSCORES);
-        } else if (menu_cursor == 4) {
+        } else if (menu_cursor == 5) {
             game_state = STATE_SKIN_SELECT;
             call_render_init_screen(STATE_SKIN_SELECT);
         } else {
@@ -957,8 +959,9 @@ static void update_playing(uint8_t joy, uint8_t joy_pressed) {
 }
 
 static void update_paused(uint8_t joy_pressed) {
-    uint8_t resume_state = (game_mode == MODE_CUBE_TETRIS) ? STATE_TETRIS :
-                           (game_mode == MODE_2048)        ? STATE_2048   :
+    uint8_t resume_state = (game_mode == MODE_CUBE_TETRIS) ? STATE_TETRIS  :
+                           (game_mode == MODE_2048)        ? STATE_2048    :
+                           (game_mode == MODE_COLUMNS)     ? STATE_COLUMNS :
                                                              STATE_PLAYING;
     if (joy_pressed & J_UP) {
         pause_cursor = (pause_cursor == 0) ? 2 : (uint8_t)(pause_cursor - 1);
@@ -981,6 +984,7 @@ static void update_paused(uint8_t joy_pressed) {
         } else if (pause_cursor == 1) {
             if (game_mode == MODE_CUBE_TETRIS) call_tetris_start(cur_skin, time_attack_flag);
             else if (game_mode == MODE_2048)   call_g2048_start(cur_skin, time_attack_flag);
+            else if (game_mode == MODE_COLUMNS) call_columns_start(cur_skin, time_attack_flag);
             else start_new_game(game_mode, cur_skin);
         } else {
             audio_set_paused(0);
@@ -997,6 +1001,7 @@ static void update_gameover(uint8_t joy_pressed) {
         sfx_menu_confirm();
         if (game_mode == MODE_CUBE_TETRIS) call_tetris_start(cur_skin, time_attack_flag);
         else if (game_mode == MODE_2048)   call_g2048_start(cur_skin, time_attack_flag);
+        else if (game_mode == MODE_COLUMNS) call_columns_start(cur_skin, time_attack_flag);
         else start_new_game(game_mode, cur_skin);
     } else if (joy_pressed & J_B) {
         sfx_menu_move();
@@ -1029,6 +1034,7 @@ void game_update(uint8_t joy, uint8_t joy_pressed) {
         case STATE_PLAYING:     update_playing(joy, joy_pressed); break;
         case STATE_TETRIS:      call_tetris_update(joy, joy_pressed); break;
         case STATE_2048:        call_g2048_update(joy_pressed); break;
+        case STATE_COLUMNS:     call_columns_update(joy, joy_pressed); break;
         case STATE_PAUSED:      update_paused(joy_pressed); break;
         case STATE_INITIALS:    update_initials(joy_pressed); break;
         case STATE_HIGHSCORES:  update_highscores(joy_pressed); break;

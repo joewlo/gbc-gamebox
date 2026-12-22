@@ -9,6 +9,7 @@
 #include "game.h"
 #include "tetris.h"
 #include "g2048.h"
+#include "columns.h"
 #include "audio.h"
 #include "sram.h"
 #include "bank0.h"
@@ -31,6 +32,7 @@ static uint8_t  vis_board[BOARD_H][BOARD_W];
 static uint8_t  vis_tet_t[TET_H][TET_W];
 static uint8_t  vis_tet_p[TET_H][TET_W];
 static uint8_t  vis_2048[4][4];
+static uint8_t  vis_col[COL_H][COL_W];
 static uint8_t  last_eq[4];
 static uint8_t  last_orb;
 static uint32_t last_score;
@@ -42,6 +44,7 @@ static void reset_render_caches(void) {
     memset(vis_tet_t, 0xFF, sizeof(vis_tet_t));
     memset(vis_tet_p, 0xFF, sizeof(vis_tet_p));
     memset(vis_2048,  0xFF, sizeof(vis_2048));
+    memset(vis_col,   0xFF, sizeof(vis_col));
     last_eq[0] = 0xFF; last_eq[1] = 0xFF; last_eq[2] = 0xFF; last_eq[3] = 0xFF;
     last_orb   = 0xFF;
     last_score = 0xFFFFFFFFUL;
@@ -190,7 +193,7 @@ static void draw_cell_tile(uint8_t sx, uint8_t sy, uint8_t cell, uint8_t empty_t
 }
 
 /* ============================================================================
- * JOE'S GAMEBOX — 3-IN-1 TITLE SCREEN (ENDLESS + 60S + HIGH SCORES)
+ * JOE'S GAMEBOX — 4-IN-1 TITLE SCREEN (ENDLESS + 60S + HIGH SCORES)
  * ============================================================================ */
 static const char lb_titles[NUM_LBS][15] = {
     "LUMINO ENDLESS",
@@ -199,6 +202,8 @@ static const char lb_titles[NUM_LBS][15] = {
     "TETRIS 60 SEC ",
     "2048 ENDLESS  ",
     "2048 60 SEC   ",
+    "COLUMNS ENDLES",
+    "COLUMNS 60 SEC",
 };
 
 static void draw_title_static(void) {
@@ -223,16 +228,17 @@ static void draw_title_static(void) {
 
     draw_str(3, 1, "JOE'S GAMEBOX", PAL_UI);
     for (uint8_t x = 3; x < 16; x++) put_tile(x, 2, TILE_SCANLINE, PAL_FLASH);
-    draw_str(2, 3, "3-IN-1 CHROMATIC", PAL_UI);
+    draw_str(2, 3, "4-IN-1 CHROMATIC", PAL_UI);
 
-    /* 6-item Mode Menu box (cols 1..18, rows 5..12) */
-    draw_box(1, 5, 18, 8, PAL_RAIL);
+    /* 7-item Mode Menu box (cols 1..18, rows 5..13) */
+    draw_box(1, 5, 18, 9, PAL_RAIL);
     draw_str(3,  6, "LUMINO     ", PAL_UI);
     draw_str(3,  7, "CUBE TETRIS", PAL_UI);
     draw_str(3,  8, "2048 PUZZLE", PAL_UI);
-    draw_str(3,  9, "HIGH SCORES", PAL_UI);
-    draw_str(3, 10, "SKIN SELECT", PAL_UI);
-    draw_str(3, 11, "JUKEBOX ~  ", PAL_UI);
+    draw_str(3,  9, "COLUMNS    ", PAL_UI);
+    draw_str(3, 10, "HIGH SCORES", PAL_UI);
+    draw_str(3, 11, "SKIN SELECT", PAL_UI);
+    draw_str(3, 12, "JUKEBOX ~  ", PAL_UI);
 
     draw_str(1, 14, "SKIN:", PAL_UI);
     draw_str(1, 15, "1ST ",  PAL_UI);
@@ -241,11 +247,11 @@ static void draw_title_static(void) {
 
 static void update_title_dynamic(void) {
     if (hud_dirty) {
-        for (uint8_t i = 0; i < 6; i++) {
+        for (uint8_t i = 0; i < 7; i++) {
             put_tile(2, (uint8_t)(6 + i), (i == menu_cursor) ? TILE_ARROW : TILE_EMPTY, PAL_FLASH);
         }
-        /* END / 60S badges on the 3 games */
-        for (uint8_t g = 0; g < 3; g++) {
+        /* END / 60S badges on the 4 games */
+        for (uint8_t g = 0; g < 4; g++) {
             uint8_t is60 = menu_submode[g];
             draw_str(15, (uint8_t)(6 + g), is60 ? "60S" : "END", is60 ? PAL_FLASH : PAL_RAIL);
         }
@@ -255,9 +261,10 @@ static void update_title_dynamic(void) {
 
         /* Show #1 initials + score for the highlighted game & sub-mode! */
         uint8_t lb = LB_LUMINO_END;
-        if      (menu_cursor == 0) lb = menu_submode[0] ? LB_LUMINO_60S : LB_LUMINO_END;
-        else if (menu_cursor == 1) lb = menu_submode[1] ? LB_TETRIS_60S : LB_TETRIS_END;
-        else if (menu_cursor == 2) lb = menu_submode[2] ? LB_2048_60S   : LB_2048_END;
+        if      (menu_cursor == 0) lb = menu_submode[0] ? LB_LUMINO_60S  : LB_LUMINO_END;
+        else if (menu_cursor == 1) lb = menu_submode[1] ? LB_TETRIS_60S  : LB_TETRIS_END;
+        else if (menu_cursor == 2) lb = menu_submode[2] ? LB_2048_60S    : LB_2048_END;
+        else if (menu_cursor == 3) lb = menu_submode[3] ? LB_COLUMNS_60S : LB_COLUMNS_END;
         draw_str(5, 15, save_data.lb[lb][0].initials, PAL_FLASH);
         draw_u32(9, 15, save_data.lb[lb][0].score, 6, PAL_RAIL);
         hud_dirty = 0;
@@ -1153,6 +1160,214 @@ static void update_2048_sprites_and_eq(void) {
 }
 
 /* ============================================================================
+ * COLUMNS (6-JEWEL TEMPLE MATCH-3 + MAGIC JEWEL + CHAINS) SCREEN
+ * ============================================================================ */
+static uint8_t col_gem_bg_pal(uint8_t g) {
+    /* 1=Ruby(2), 2=Emerald(3), 3=Sapphire(4), 4=Topaz(5), 5=Amethyst(6), 6=Pearl(0), 7=Magic(cycling) */
+    static const uint8_t tbl[8] = {
+        PAL_WELL, PAL_BLK_A, PAL_BLK_B, PAL_MARK_A, PAL_MARK_B, PAL_FLASH, PAL_UI, PAL_FLASH
+    };
+    if (g == COL_GEM_MAGIC) return (uint8_t)(PAL_BLK_A + ((frame_counter >> 2) & 3));
+    return tbl[g & 7];
+}
+
+static uint8_t col_gem_bg_tile(uint8_t g) {
+    if (g == COL_EMPTY) return TILE_WELL_EMPTY;
+    if (g <= 6) return (uint8_t)(TILE_GEM_1 + (g - 1));
+    return TILE_GEM_MAGIC;
+}
+
+static void draw_columns_static(void) {
+    hide_all_sprites();
+    clear_screen(TILE_EMPTY, PAL_UI);
+
+    /* Row 0: SC 000000  HI 000000 */
+    draw_str(0,  0, "SC", PAL_UI);
+    draw_str(10, 0, "HI", PAL_UI);
+
+    /* Row 1: Temple crown lintel (clean breathing space above NEXT & GEMS!) */
+    for (uint8_t x = 6; x <= 13; x++) put_tile(x, 1, TILE_SCANLINE, PAL_RAIL);
+
+    /* Left & Right Temple Rails (col 6 & col 13, rows 2..15) + Floor Pedestal (row 16) */
+    for (uint8_t y = 2; y <= 15; y++) {
+        put_tile(6,  y, TILE_RAIL_L, PAL_RAIL);
+        put_tile(13, y, TILE_RAIL_R, PAL_RAIL);
+    }
+    for (uint8_t x = 6; x <= 13; x++) {
+        put_tile(x, 16, TILE_RAIL_B, PAL_RAIL);
+    }
+
+    /* Left Sidebar (cols 1..4): NEXT 3-gem shrine + Chain badges */
+    draw_str(1, 2, "NEXT", PAL_FLASH);
+    draw_box(2, 3, 3, 5, PAL_RAIL);
+    draw_str(1, 9,  "CHN", PAL_UI);
+    draw_str(1, 12, "MAX", PAL_UI);
+
+    /* Right Sidebar (cols 15..18): GEMS + LV/TIME + Controls + 4-ch EQ */
+    draw_str(15, 2, "GEMS", PAL_UI);
+    draw_str(15, 8, "A:CY", PAL_WELL);
+    draw_str(15, 9, "B:RV", PAL_WELL);
+    draw_str(15, 10,"U:DR", PAL_WELL);
+
+    col_board_dirty = 1;
+    col_side_dirty  = 1;
+    hud_dirty       = 1;
+}
+
+static void redraw_columns_board(void) {
+    uint8_t strobe = (col_phase == COL_PHASE_FLASH && ((col_flash_tm >> 1) & 1)) ? 1 : 0;
+    for (uint8_t r = 0; r < COL_H; r++) {
+        uint8_t sy = (uint8_t)(COL_OY + r);
+        for (uint8_t c = 0; c < COL_W; c++) {
+            uint8_t cell = col_board[r][c];
+            uint8_t g    = cell & COL_GEM_MASK;
+            uint8_t key  = cell;
+            if ((cell & COL_MATCH_BIT) && strobe) key |= 0x40;
+            if (g == COL_GEM_MAGIC) key = (uint8_t)(0x20 | ((frame_counter >> 2) & 3));
+
+            if (vis_col[r][c] != key) {
+                vis_col[r][c] = key;
+                if (g == COL_EMPTY) {
+                    put_tile((uint8_t)(COL_OX + c), sy, TILE_WELL_EMPTY, PAL_WELL);
+                } else if ((cell & COL_MATCH_BIT) && strobe) {
+                    put_tile((uint8_t)(COL_OX + c), sy, TILE_GEM_MAGIC, PAL_FLASH);
+                } else {
+                    put_tile((uint8_t)(COL_OX + c), sy, col_gem_bg_tile(g), col_gem_bg_pal(g));
+                }
+            }
+        }
+    }
+}
+
+static void redraw_columns_hud_and_side(void) {
+    static uint8_t l_skin = 0xFF, l_ban = 0xFF;
+    if (last_hud_meta_dirty) {
+        l_skin = 0xFF; l_ban = 0xFF;
+        last_hud_meta_dirty = 0;
+    }
+
+    if (score != last_score) {
+        last_score = score;
+        draw_u32(3, 0, score, 6, PAL_UI);
+    }
+    if (hi_score != last_hi) {
+        last_hi = hi_score;
+        draw_u32(13, 0, hi_score, 6, PAL_RAIL);
+    }
+
+    if (col_side_dirty) {
+        /* NEXT 3-gem vertical pillar inside left box (col 3, rows 4..6) */
+        for (uint8_t k = 0; k < 3; k++) {
+            uint8_t g = col_next[k];
+            put_tile(3, (uint8_t)(4 + k), col_gem_bg_tile(g), col_gem_bg_pal(g));
+        }
+
+        /* Current & Max Chain badges */
+        put_tile(1, 10, TILE_MUL, (col_chain >= 2) ? PAL_FLASH : PAL_RAIL);
+        draw_u8_2d(2, 10, col_chain, (col_chain >= 2) ? PAL_FLASH : PAL_RAIL);
+        put_tile(1, 13, TILE_MUL, PAL_RAIL);
+        draw_u8_2d(2, 13, col_max_chain, PAL_UI);
+
+        /* Right sidebar GEMS + LV/TIME */
+        draw_u32(15, 3, col_gems_cleared, 4, PAL_RAIL);
+        if (time_attack_flag) {
+            uint8_t secs = (uint8_t)(time_frames / 60u);
+            draw_str(15, 5, "TIME", PAL_UI);
+            draw_u8_2d(16, 6, secs, (secs <= 10) ? PAL_FLASH : PAL_RAIL);
+            put_tile(18, 6, char_to_tile('S'), PAL_UI);
+        } else {
+            draw_str(15, 5, "LV  ", PAL_UI);
+            draw_u8_2d(15, 6, level, PAL_FLASH);
+            draw_str(17, 6, "  ", PAL_UI);
+        }
+        col_side_dirty = 0;
+    }
+
+    uint8_t ban_active = (banner_timer > 0) ? 1 : 0;
+    if (ban_active) {
+        if (l_ban != banner_seq) {
+            l_ban = banner_seq;
+            draw_str(0, 17, banner_text, PAL_FLASH);
+        }
+    } else if (l_ban != 0xFE || cur_skin != l_skin) {
+        l_ban = 0xFE;
+        l_skin = cur_skin;
+        draw_str(0, 17, cur_skin_name, PAL_RAIL);
+        draw_str(10, 17, " BPM", PAL_UI);
+        draw_u8_3d(14, 17, cur_skin_bpm, PAL_FLASH);
+        draw_str(17, 17, "  ", PAL_UI);
+        put_tile(19, 17, audio_muted ? TILE_MUTE_ICON : TILE_NOTE, PAL_FLASH);
+    }
+}
+
+static void update_columns_sprites_and_eq(void) {
+    /* Live 4-channel mini EQ on right sidebar row 14 cols 15..18 */
+    for (uint8_t ch = 0; ch < 4; ch++) {
+        uint8_t lvl = audio_ch_level[ch];
+        if (lvl > 7) lvl = 7;
+        if (lvl != last_eq[ch]) {
+            last_eq[ch] = lvl;
+            put_tile((uint8_t)(15 + ch), 14, (uint8_t)(TILE_EQ_0 + lvl), PAL_FLASH);
+        }
+    }
+
+    /* Beat pulse orbs on row 15 flanking the temple rails */
+    uint8_t orb = (audio_beat_pulse >= 5) ? TILE_BEAT_LIT : TILE_BEAT_DIM;
+    if (orb != last_orb) {
+        last_orb = orb;
+        put_tile(2,  15, orb, PAL_FLASH);
+        put_tile(3,  15, orb, PAL_FLASH);
+        put_tile(16, 15, orb, PAL_FLASH);
+        put_tile(17, 15, orb, PAL_FLASH);
+    }
+
+    /* Animate Magic Jewel shimmer in NEXT box & board */
+    if (col_next[0] == COL_GEM_MAGIC && (frame_counter & 3) == 0) {
+        for (uint8_t k = 0; k < 3; k++) {
+            put_tile(3, (uint8_t)(4 + k), TILE_GEM_MAGIC, col_gem_bg_pal(COL_GEM_MAGIC));
+        }
+    }
+
+    /* ---- OAM 0..2: Active 3-Gem Falling Pillar (only during FALL phase) ---- */
+    if (col_phase == COL_PHASE_FALL) {
+        uint8_t px = (uint8_t)((COL_OX + col_cur_x) * 8 + 8);
+        for (uint8_t k = 0; k < 3; k++) {
+            int8_t by = (int8_t)(col_cur_y + (int8_t)k);
+            if (by >= 0 && by < COL_H) {
+                uint8_t g = col_cur[k];
+                uint8_t spr, opal;
+                if (g == COL_GEM_MAGIC) {
+                    spr  = SPR_GEM_MAGIC;
+                    opal = (uint8_t)(((frame_counter >> 2) + k) % 6);
+                } else {
+                    spr  = (uint8_t)(SPR_GEM_1 + (g - 1));
+                    opal = (uint8_t)(g - 1);
+                }
+                uint8_t py = (uint8_t)((COL_OY + by) * 8 + 16 + col_cur_sub_y);
+                SET_OAM(k, px, py, spr, opal);
+            } else {
+                HIDE_OAM(k);
+            }
+        }
+        /* OAM 3: Drop-guide chevron on floor pedestal beneath active column */
+        SET_OAM(3, px, (uint8_t)(16 * 8 + 13), SPR_GUIDE_TICK, 3);
+    } else {
+        HIDE_OAM(0); HIDE_OAM(1); HIDE_OAM(2); HIDE_OAM(3);
+    }
+
+    /* ---- OAM 4..11: Radial Burst Sparkles ---- */
+    for (uint8_t i = 0; i < MAX_SPARKLES; i++) {
+        uint8_t sidx = (uint8_t)(4 + i);
+        if (sparkles[i].timer > 0) {
+            SET_OAM(sidx, sparkles[i].x, sparkles[i].y,
+                    (sparkles[i].timer > 7) ? SPR_SPARK_1 : SPR_SPARK_2, 3);
+        } else {
+            HIDE_OAM(sidx);
+        }
+    }
+}
+
+/* ============================================================================
  * ARCADE INITIALS ENTRY SCREEN & HIGH SCORES HALL OF FAME
  * ============================================================================ */
 static void draw_initials_static(void) {
@@ -1216,8 +1431,8 @@ static void draw_highscores_static(void) {
 
     draw_str(2, 12, "2048:", PAL_UI);
     draw_u32(7, 12, save_data.best_tile_2048, 4, PAL_FLASH);
-    draw_str(12, 12, "CM:", PAL_UI);
-    draw_u8_2d(15, 12, (save_data.best_combo > 99) ? 99 : (uint8_t)save_data.best_combo, PAL_RAIL);
+    draw_str(12, 12, "CH:", PAL_UI);
+    draw_u8_2d(15, 12, (save_data.best_chain_col > 99) ? 99 : save_data.best_chain_col, PAL_RAIL);
 
     draw_str(1, 17, "L/R:MODE   B:TITLE", PAL_UI);
 }
@@ -1227,7 +1442,7 @@ static void update_highscores_dynamic(void) {
     hud_dirty = 0;
 
     draw_u8_2d(2, 3, (uint8_t)(hs_lb_cursor + 1), PAL_FLASH);
-    draw_str(4, 3, "/06", PAL_UI);
+    draw_str(4, 3, "/08", PAL_UI);
     draw_str(3, 4, lb_titles[hs_lb_cursor], PAL_RAIL);
 
     static const char rank_lbl[3][4] = { "1ST", "2ND", "3RD" };
@@ -1274,6 +1489,8 @@ static void draw_gameover_screen(void) {
         draw_str(4, 2, "CUBE TETRIS!", PAL_FLASH);
     } else if (game_mode == MODE_2048) {
         draw_str(4, 2, "2048 RESULT!", PAL_FLASH);
+    } else if (game_mode == MODE_COLUMNS) {
+        draw_str(4, 2, "  COLUMNS!  ", PAL_FLASH);
     } else {
         draw_str(5, 2, "GAME OVER!", PAL_FLASH);
     }
@@ -1293,6 +1510,11 @@ static void draw_gameover_screen(void) {
         draw_u32(7, 5, g2048_max_tile, 4, PAL_FLASH);
         draw_str(12, 5, "MV:", PAL_UI);
         draw_u8_2d(15, 5, (g2048_moves > 99) ? 99 : g2048_moves, PAL_UI);
+    } else if (game_mode == MODE_COLUMNS) {
+        draw_str(3, 5, "GEMS:", PAL_UI);
+        draw_u32(8, 5, col_gems_cleared, 3, PAL_FLASH);
+        draw_str(12, 5, "CH:x", PAL_UI);
+        draw_u8_2d(16, 5, col_max_chain, PAL_RAIL);
     } else {
         draw_str(3, 5, "LV:", PAL_UI);
         draw_u8_2d(6, 5, level, PAL_UI);
@@ -1327,6 +1549,7 @@ void render_init_screen(uint8_t state) {
         case STATE_PLAYING:     draw_gameplay_static();    break;
         case STATE_TETRIS:      draw_tetris_static();      break;
         case STATE_2048:        draw_2048_static();        break;
+        case STATE_COLUMNS:     draw_columns_static();     break;
         case STATE_INITIALS:    draw_initials_static();    break;
         case STATE_HIGHSCORES:  draw_highscores_static();  break;
         case STATE_PAUSED:      draw_pause_screen();       break;
@@ -1340,6 +1563,8 @@ void render_init_screen(uint8_t state) {
     tet_board_dirty = 1;
     tet_side_dirty  = 1;
     g2048_dirty     = 1;
+    col_board_dirty = 1;
+    col_side_dirty  = 1;
 }
 
 void render_frame(void) {
@@ -1388,6 +1613,17 @@ void render_frame(void) {
                 hud_dirty = 0;
             }
             update_2048_sprites_and_eq();
+            break;
+        case STATE_COLUMNS:
+            if (col_board_dirty) {
+                redraw_columns_board();
+                col_board_dirty = 0;
+            }
+            if (hud_dirty || col_side_dirty) {
+                redraw_columns_hud_and_side();
+                hud_dirty = 0;
+            }
+            update_columns_sprites_and_eq();
             break;
         case STATE_INITIALS:
             update_initials_dynamic();

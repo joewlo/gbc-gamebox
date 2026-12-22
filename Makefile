@@ -11,7 +11,7 @@ ROM       := $(BUILD_DIR)/lumina.gbc
 # -Wm-ya1     = 8 KB SRAM (1 RAM bank)
 CFLAGS    := -Wa-l -Wl-m -Wl-j -Wm-yc -Wm-yn"JOESBOX" -Wm-yt0x1B -Wm-yo8 -Wm-ya1
 
-SRCS      := src/main.c src/bank0.c src/game.c src/tetris.c src/g2048.c src/audio.c src/sram.c src/render.c src/tiles_data.c src/songs_data.c
+SRCS      := src/main.c src/bank0.c src/game.c src/tetris.c src/g2048.c src/columns.c src/audio.c src/sram.c src/render.c src/tiles_data.c src/songs_data.c
 GEN_FILES := src/tiles.h src/tiles_data.c src/songs.h src/songs_data.c
 
 .PHONY: all assets clean test play chromatic
@@ -26,7 +26,7 @@ src/tiles.h src/tiles_data.c: tools/gen_assets.py
 src/songs.h src/songs_data.c: tools/gen_songs.py
 	python3 tools/gen_songs.py
 
-$(ROM): $(GEN_FILES) $(SRCS) src/game.h src/tetris.h src/g2048.h src/audio.h src/sram.h src/bank0.h src/render.h
+$(ROM): $(GEN_FILES) $(SRCS) src/game.h src/tetris.h src/g2048.h src/columns.h src/audio.h src/sram.h src/bank0.h src/render.h
 	@mkdir -p $(BUILD_DIR)
 	$(LCC) $(CFLAGS) -o $(ROM) $(SRCS)
 

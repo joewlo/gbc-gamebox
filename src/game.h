@@ -32,6 +32,7 @@
 #define STATE_2048        7
 #define STATE_INITIALS    8
 #define STATE_HIGHSCORES  9
+#define STATE_COLUMNS     10
 
 /* Game Modes */
 #define MODE_CHALLENGE    0
@@ -39,6 +40,7 @@
 #define MODE_SINGLE_SKIN  2
 #define MODE_CUBE_TETRIS  3
 #define MODE_2048         4
+#define MODE_COLUMNS      5
 
 /* Sparkle particles (with smooth 60fps outward velocity!) */
 #define MAX_SPARKLES 8
@@ -57,10 +59,10 @@ extern uint8_t  time_attack_flag; /* 0 = Endless, 1 = 60-Second Sprint (for ALL 
 extern uint8_t  time_up_flag;     /* 1 if run ended via 60s timer expiration */
 extern uint8_t  cur_skin;
 extern uint8_t  menu_cursor;
-extern uint8_t  menu_submode[3];  /* 0=END, 1=60S for Lumino, Cube Tetris, 2048 */
+extern uint8_t  menu_submode[4];  /* 0=END, 1=60S for Lumino, Cube Tetris, 2048, Columns */
 extern uint8_t  pause_cursor;
 extern uint8_t  juke_ch_cursor;
-extern uint8_t  hs_lb_cursor;     /* 0..5 selected leaderboard in High Scores screen */
+extern uint8_t  hs_lb_cursor;     /* 0..7 selected leaderboard in High Scores screen */
 
 /* Arcade Initials Entry state */
 extern uint8_t  pending_lb;       /* 0..5 leaderboard index for current run */
