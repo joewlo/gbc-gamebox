@@ -1,5 +1,8 @@
+#pragma bank 7
+
 #include <gb/gb.h>
 #include <string.h>
+#include "app_router.h"
 #include "game.h"
 #include "tiles.h"
 #include "audio.h"
@@ -159,42 +162,7 @@ static uint8_t can_place(int8_t px, int8_t py) {
     return 1;
 }
 
-/* Unified End-of-Run handler: saves secondary trophies & routes to Arcade Initials if Top-3! */
-void game_finish_run(uint8_t lb_id, uint8_t was_time_up) {
-    audio_stop();
-    if (was_time_up) sfx_skin_change();
-    else             sfx_gameover();
-
-    time_up_flag = was_time_up;
-    pending_lb   = lb_id;
-
-    uint8_t trophy_changed = 0;
-    if (game_mode == MODE_SINGLE_SKIN && score > save_data.skin_hi[cur_skin]) {
-        save_data.skin_hi[cur_skin] = score;
-        trophy_changed = 1;
-    }
-    if (game_mode == MODE_CHALLENGE || game_mode == MODE_TIME60 || game_mode == MODE_SINGLE_SKIN) {
-        if (max_combo > save_data.best_combo) { save_data.best_combo = max_combo; trophy_changed = 1; }
-        if (level > save_data.best_level)     { save_data.best_level = level;     trophy_changed = 1; }
-    }
-    if (trophy_changed) sram_save();
-
-    pending_rank = sram_check_rank(lb_id, score);
-    if (pending_rank < LB_TOP_N) {
-        new_best_flag = (pending_rank == 0) ? 1 : 0;
-        entry_initials[0] = save_data.last_initials[0];
-        entry_initials[1] = save_data.last_initials[1];
-        entry_initials[2] = save_data.last_initials[2];
-        entry_initials[3] = '\0';
-        entry_slot = 0;
-        game_state = STATE_INITIALS;
-        call_render_init_screen(STATE_INITIALS);
-    } else {
-        new_best_flag = 0;
-        game_state = STATE_GAMEOVER;
-        call_render_init_screen(STATE_GAMEOVER);
-    }
-}
+/* game_finish_run lives in Bank 0 (src/bank0.c) so Banks 4/5/6/7 can call it directly! */
 
 static void spawn_next_piece(void) {
     for (uint8_t i = 0; i < 4; i++) active_blk[i] = next_queue[0][i];
@@ -607,11 +575,11 @@ void game_init(void) {
 
 static void update_title(uint8_t joy_pressed) {
     if (joy_pressed & J_UP) {
-        menu_cursor = (menu_cursor == 0) ? 6 : (uint8_t)(menu_cursor - 1);
+        menu_cursor = (menu_cursor == 0) ? 8 : (uint8_t)(menu_cursor - 1);
         sfx_menu_move();
         hud_dirty = 1;
     } else if (joy_pressed & J_DOWN) {
-        menu_cursor = (uint8_t)((menu_cursor + 1) % 7);
+        menu_cursor = (uint8_t)((menu_cursor + 1) % 9);
         sfx_menu_move();
         hud_dirty = 1;
     } else if (joy_pressed & (J_LEFT | J_RIGHT)) {
@@ -652,10 +620,14 @@ static void update_title(uint8_t joy_pressed) {
         } else if (menu_cursor == 3) {
             call_columns_start(cur_skin, menu_submode[3]);
         } else if (menu_cursor == 4) {
+            launch_request = APP_RALLY;
+        } else if (menu_cursor == 5) {
+            launch_request = APP_BADBLOOD;
+        } else if (menu_cursor == 6) {
             hs_lb_cursor = 0;
             game_state = STATE_HIGHSCORES;
             call_render_init_screen(STATE_HIGHSCORES);
-        } else if (menu_cursor == 5) {
+        } else if (menu_cursor == 7) {
             game_state = STATE_SKIN_SELECT;
             call_render_init_screen(STATE_SKIN_SELECT);
         } else {

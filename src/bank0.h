@@ -24,7 +24,9 @@ void bank0_apply_beat_palettes(uint8_t beat_pulse, uint8_t flash_timer);
 void bank0_get_skin_info(uint8_t skin_id, char *name_out, char *sub_out, uint8_t *bpm_out);
 void bank0_tet_get_cells(uint8_t shape, uint8_t rot, int8_t out_x[4], int8_t out_y[4]);
 
-/* Safe Bank-1, Bank-4, Bank-5 & Bank-6 trampolines */
+/* Safe Bank-1, Bank-4, Bank-5, Bank-6 & Bank-7 trampolines */
+void call_game_init(void);
+void call_game_update(uint8_t joy, uint8_t joy_pressed);
 void call_render_init_screen(uint8_t state);
 void call_render_frame(void);
 void call_tetris_start(uint8_t start_skin, uint8_t is_60s);

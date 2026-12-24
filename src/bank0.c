@@ -8,6 +8,7 @@
 #include "g2048.h"
 #include "columns.h"
 #include "audio.h"
+#include "sram.h"
 #include "game.h"
 
 uint16_t cur_bg_pal[32];
@@ -289,6 +290,57 @@ void bank0_get_skin_info(uint8_t skin_id, char *name_out, char *sub_out, uint8_t
     if (sub_out)  memcpy(sub_out, skin_subtitles[skin_id], 15);
     if (bpm_out)  *bpm_out = skin_bpms[skin_id];
     SWITCH_ROM(saved);
+}
+
+void call_game_init(void) {
+    uint8_t saved = _current_bank;
+    SWITCH_ROM(GAME_BANK);
+    game_init();
+    SWITCH_ROM(saved);
+}
+
+void call_game_update(uint8_t joy, uint8_t joy_pressed) {
+    uint8_t saved = _current_bank;
+    SWITCH_ROM(GAME_BANK);
+    game_update(joy, joy_pressed);
+    SWITCH_ROM(saved);
+}
+
+/* Unified End-of-Run handler in Bank 0 so Banks 4/5/6/7 can call it directly! */
+void game_finish_run(uint8_t lb_id, uint8_t was_time_up) {
+    audio_stop();
+    if (was_time_up) sfx_skin_change();
+    else             sfx_gameover();
+
+    time_up_flag = was_time_up;
+    pending_lb   = lb_id;
+
+    uint8_t trophy_changed = 0;
+    if (game_mode == MODE_SINGLE_SKIN && score > save_data.skin_hi[cur_skin]) {
+        save_data.skin_hi[cur_skin] = score;
+        trophy_changed = 1;
+    }
+    if (game_mode == MODE_CHALLENGE || game_mode == MODE_TIME60 || game_mode == MODE_SINGLE_SKIN) {
+        if (max_combo > save_data.best_combo) { save_data.best_combo = max_combo; trophy_changed = 1; }
+        if (level > save_data.best_level)     { save_data.best_level = level;     trophy_changed = 1; }
+    }
+    if (trophy_changed) sram_save();
+
+    pending_rank = sram_check_rank(lb_id, score);
+    if (pending_rank < LB_TOP_N) {
+        new_best_flag = (pending_rank == 0) ? 1 : 0;
+        entry_initials[0] = save_data.last_initials[0];
+        entry_initials[1] = save_data.last_initials[1];
+        entry_initials[2] = save_data.last_initials[2];
+        entry_initials[3] = '\0';
+        entry_slot = 0;
+        game_state = STATE_INITIALS;
+        call_render_init_screen(STATE_INITIALS);
+    } else {
+        new_best_flag = 0;
+        game_state = STATE_GAMEOVER;
+        call_render_init_screen(STATE_GAMEOVER);
+    }
 }
 
 void call_render_init_screen(uint8_t state) {

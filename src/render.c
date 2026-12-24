@@ -211,62 +211,67 @@ static void draw_title_static(void) {
     clear_screen(TILE_AMBIENT, PAL_UI);
 
     for (uint8_t x = 0; x < 20; x++) {
-        put_tile(x, 0,  TILE_SCANLINE, PAL_RAIL);
-        put_tile(x, 4,  TILE_SCANLINE, PAL_RAIL);
-        put_tile(x, 16, TILE_DIVIDER,  PAL_RAIL);
+        put_tile(x, 0, TILE_SCANLINE, PAL_RAIL);
+        put_tile(x, 3, TILE_SCANLINE, PAL_RAIL);
     }
 
-    put_tile(0, 1, TILE_BLK_A,   PAL_BLK_A);
-    put_tile(1, 1, TILE_BLK_B,   PAL_BLK_B);
-    put_tile(0, 2, TILE_BLK_B,   PAL_BLK_B);
-    put_tile(1, 2, TILE_CHAIN_A, PAL_MARK_A);
-
+    put_tile(0,  1, TILE_BLK_A,   PAL_BLK_A);
+    put_tile(1,  1, TILE_BLK_B,   PAL_BLK_B);
     put_tile(18, 1, TILE_BLK_B,   PAL_BLK_B);
     put_tile(19, 1, TILE_BLK_A,   PAL_BLK_A);
-    put_tile(18, 2, TILE_CHAIN_B, PAL_MARK_B);
-    put_tile(19, 2, TILE_BLK_A,   PAL_BLK_A);
 
-    draw_str(3, 1, "JOE'S GAMEBOX", PAL_UI);
-    for (uint8_t x = 3; x < 16; x++) put_tile(x, 2, TILE_SCANLINE, PAL_FLASH);
-    draw_str(2, 3, "4-IN-1 CHROMATIC", PAL_UI);
+    draw_str(3, 1, "JOE'S GAMEBOX",    PAL_UI);
+    draw_str(2, 2, "6-IN-1 CHROMATIC", PAL_FLASH);
 
-    /* 7-item Mode Menu box (cols 1..18, rows 5..13) */
-    draw_box(1, 5, 18, 9, PAL_RAIL);
-    draw_str(3,  6, "LUMINO     ", PAL_UI);
-    draw_str(3,  7, "CUBE TETRIS", PAL_UI);
-    draw_str(3,  8, "2048 PUZZLE", PAL_UI);
-    draw_str(3,  9, "COLUMNS    ", PAL_UI);
-    draw_str(3, 10, "HIGH SCORES", PAL_UI);
-    draw_str(3, 11, "SKIN SELECT", PAL_UI);
-    draw_str(3, 12, "JUKEBOX ~  ", PAL_UI);
+    /* 9-item 6-in-1 Mode Menu box (cols 1..18, rows 4..14 -> interior rows 5..13) */
+    draw_box(1, 4, 18, 11, PAL_RAIL);
+    draw_str(3,  5, "LUMINO     ", PAL_UI);
+    draw_str(3,  6, "CUBE TETRIS", PAL_UI);
+    draw_str(3,  7, "2048 PUZZLE", PAL_UI);
+    draw_str(3,  8, "COLUMNS    ", PAL_UI);
+    draw_str(3,  9, "DIRT RALLY ", PAL_UI);
+    draw_str(15, 9, "WRC",         PAL_FLASH);
+    draw_str(3, 10, "BAD BLOOD  ", PAL_UI);
+    draw_str(15,10, "MTB",         PAL_FLASH);
+    draw_str(3, 11, "HIGH SCORES", PAL_UI);
+    draw_str(3, 12, "SKIN SELECT", PAL_UI);
+    draw_str(3, 13, "JUKEBOX ~  ", PAL_UI);
 
-    draw_str(1, 14, "SKIN:", PAL_UI);
-    draw_str(1, 15, "1ST ",  PAL_UI);
+    draw_str(1, 15, "SKIN:", PAL_UI);
     draw_str(1, 17, "L/R:60S  SEL:SKIN ", PAL_UI);
 }
 
 static void update_title_dynamic(void) {
     if (hud_dirty) {
-        for (uint8_t i = 0; i < 7; i++) {
-            put_tile(2, (uint8_t)(6 + i), (i == menu_cursor) ? TILE_ARROW : TILE_EMPTY, PAL_FLASH);
+        for (uint8_t i = 0; i < 9; i++) {
+            put_tile(2, (uint8_t)(5 + i), (i == menu_cursor) ? TILE_ARROW : TILE_EMPTY, PAL_FLASH);
         }
-        /* END / 60S badges on the 4 games */
+        /* END / 60S badges on the 4 puzzle games */
         for (uint8_t g = 0; g < 4; g++) {
             uint8_t is60 = menu_submode[g];
-            draw_str(15, (uint8_t)(6 + g), is60 ? "60S" : "END", is60 ? PAL_FLASH : PAL_RAIL);
+            draw_str(15, (uint8_t)(5 + g), is60 ? "60S" : "END", is60 ? PAL_FLASH : PAL_RAIL);
         }
 
-        draw_str(7, 14, cur_skin_name, PAL_RAIL);
-        put_tile(18, 14, audio_muted ? TILE_MUTE_ICON : TILE_NOTE, PAL_FLASH);
+        draw_str(6, 15, cur_skin_name, PAL_RAIL);
+        put_tile(18, 15, audio_muted ? TILE_MUTE_ICON : TILE_NOTE, PAL_FLASH);
 
-        /* Show #1 initials + score for the highlighted game & sub-mode! */
-        uint8_t lb = LB_LUMINO_END;
-        if      (menu_cursor == 0) lb = menu_submode[0] ? LB_LUMINO_60S  : LB_LUMINO_END;
-        else if (menu_cursor == 1) lb = menu_submode[1] ? LB_TETRIS_60S  : LB_TETRIS_END;
-        else if (menu_cursor == 2) lb = menu_submode[2] ? LB_2048_60S    : LB_2048_END;
-        else if (menu_cursor == 3) lb = menu_submode[3] ? LB_COLUMNS_60S : LB_COLUMNS_END;
-        draw_str(5, 15, save_data.lb[lb][0].initials, PAL_FLASH);
-        draw_u32(9, 15, save_data.lb[lb][0].score, 6, PAL_RAIL);
+        /* Contextual info line on row 16 (cols 1..15) */
+        if (menu_cursor == 4) {
+            draw_str(1, 16, "WRC 60FPS 3CARS", PAL_FLASH);
+        } else if (menu_cursor == 5) {
+            draw_str(1, 16, "EAGLE MTN 3D   ", PAL_FLASH);
+        } else {
+            uint8_t lb = LB_LUMINO_END;
+            if      (menu_cursor == 0) lb = menu_submode[0] ? LB_LUMINO_60S  : LB_LUMINO_END;
+            else if (menu_cursor == 1) lb = menu_submode[1] ? LB_TETRIS_60S  : LB_TETRIS_END;
+            else if (menu_cursor == 2) lb = menu_submode[2] ? LB_2048_60S    : LB_2048_END;
+            else if (menu_cursor == 3) lb = menu_submode[3] ? LB_COLUMNS_60S : LB_COLUMNS_END;
+            draw_str(1, 16, "1ST ", PAL_UI);
+            draw_str(5, 16, save_data.lb[lb][0].initials, PAL_FLASH);
+            put_tile(8, 16, TILE_EMPTY, PAL_UI);
+            draw_u32(9, 16, save_data.lb[lb][0].score, 6, PAL_RAIL);
+            put_tile(15, 16, TILE_EMPTY, PAL_UI);
+        }
         hud_dirty = 0;
     }
 
@@ -275,19 +280,19 @@ static void update_title_dynamic(void) {
         if (lvl > 7) lvl = 7;
         if (lvl != last_eq[ch]) {
             last_eq[ch] = lvl;
-            put_tile((uint8_t)(16 + ch), 15, (uint8_t)(TILE_EQ_0 + lvl), PAL_FLASH);
+            put_tile((uint8_t)(16 + ch), 16, (uint8_t)(TILE_EQ_0 + lvl), PAL_FLASH);
         }
     }
 
     uint8_t orb = (audio_beat_pulse >= 5) ? TILE_BEAT_LIT : TILE_BEAT_DIM;
     if (orb != last_orb) {
         last_orb = orb;
-        put_tile(0, 3, orb, PAL_FLASH);
-        put_tile(19, 3, orb, PAL_FLASH);
+        put_tile(0,  2, orb, PAL_FLASH);
+        put_tile(19, 2, orb, PAL_FLASH);
     }
 
     uint8_t sx = (uint8_t)(24 + audio_timeline_px + 8);
-    SET_OAM(0, sx, (uint8_t)(4 * 8 + 16), SPR_TL_CAP, OPAL_TIMELINE);
+    SET_OAM(0, sx, (uint8_t)(3 * 8 + 16), SPR_TL_CAP, OPAL_TIMELINE);
 }
 
 /* ============================================================================

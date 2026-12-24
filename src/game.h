@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 
+#define GAME_BANK 7
+
 /* Playfield dimensions (authentic Lumines 16x10!) */
 #define BOARD_W 16
 #define BOARD_H 10
