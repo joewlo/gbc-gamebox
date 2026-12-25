@@ -104,6 +104,8 @@ static void render_player(void) {
     int16_t air_lift = g_player.player_y;
     if (air_lift > 46) air_lift = 46;
     int16_t by = ground_y - air_lift;
+    /* Landing compression: bike+rider squash 2px into the ground */
+    if (g_player.land_timer > 0 && g_player.player_y == 0) by += 2;
 
     uint8_t bike_tile  = SPR_BIKE_RIDE_A;
     uint8_t rider_tile = SPR_RIDER_CENTER;
@@ -174,8 +176,16 @@ static void render_player(void) {
     }
 
     if (g_player.player_y > 0) {
-        m_left_x = 72 + g_player.shake_x; m_top_y = ground_y + 18;
-        m_tile = SPR_FX_SHADOW; m_cols = 2; m_rows = 1; m_prop = 7U;
+        /* Shadow stays glued to the trail and SHRINKS as the rider climbs:
+         * full 16px wide when low, half width when high — the gap between
+         * bike and shadow is what sells the airtime. */
+        if (air_lift >= 22) {
+            m_left_x = 76 + g_player.shake_x; m_cols = 1;
+        } else {
+            m_left_x = 72 + g_player.shake_x; m_cols = 2;
+        }
+        m_top_y = ground_y + 18;
+        m_tile = SPR_FX_SHADOW; m_rows = 1; m_prop = 7U;
         draw_meta_fast();
     }
 }
@@ -184,18 +194,12 @@ static void render_rival(void) {
     if (g_player.mode != MODE_RIVAL) return;
 
     int16_t rel_seg = (int16_t)(g_player.rival_pos >> 7) - (int16_t)(g_player.track_pos >> 7);
-    if (rel_seg < 1 || rel_seg >= 26) return;
+    if (rel_seg < 1 || rel_seg > 33) return;
 
-    uint8_t k;
-    if (rel_seg < 8) {
-        k = (uint8_t)rel_seg;
-    } else {
-        uint8_t d = (uint8_t)(rel_seg - 8);
-        uint8_t q = 0;
-        while (d >= 3U) { d -= 3U; q++; }
-        k = (uint8_t)(8U + q);
-    }
-    if (k >= TRAIL_Z_STEPS) return;
+    /* Exact depth step for this distance from the LUT (spacing is
+     * non-uniform since the 16-step / 33-segment draw-distance upgrade) */
+    uint8_t k = 0;
+    while (k + 1U < TRAIL_Z_STEPS && lut_seg_off[k + 1U] <= (uint8_t)rel_seg) k++;
 
     int16_t sy   = proj_sy[k];
     uint8_t clip = proj_clip[k];

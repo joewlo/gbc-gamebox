@@ -254,6 +254,18 @@ uint8_t screen_run_results(uint8_t is_new_record) BANKED {
     ui_print_map(0x9800U, 2, 9, "CRASHES:", 5);
     ui_print_map(0x9800U, 11, 9, nbuf, 5);
 
+    /* Biggest air of the run + total vertical drop: the elevation stats */
+    {
+        uint8_t tenths = (uint8_t)(g_player.max_air_frames / 6U);
+        nbuf[0] = (char)('0' + (tenths / 10U));
+        nbuf[1] = '.';
+        nbuf[2] = (char)('0' + (tenths % 10U));
+        nbuf[3] = 'S';
+        nbuf[4] = '\0';
+        ui_print_map(0x9800U, 2, 10, "MAX AIR:", 5);
+        ui_print_map(0x9800U, 11, 10, nbuf, 5);
+    }
+
     const char *rank = "C - TRAIL CRUISER";
     uint8_t rank_pal = 5;
     if (g_player.run_frames <= 1100U && g_player.crashes == 0) {
@@ -268,6 +280,12 @@ uint8_t screen_run_results(uint8_t is_new_record) BANKED {
     }
     ui_print_map(0x9800U, 2, 11, "RANK:", 5);
     ui_print_map(0x9800U, 2, 12, rank, rank_pal);
+
+    format_uint_str((uint16_t)(trail_segments[0].elevation_ft -
+                               trail_segments[TRAIL_FINISH_SEG].elevation_ft), nbuf);
+    ui_print_map(0x9800U, 2, 13, "DROP   :", 5);
+    ui_print_map(0x9800U, 11, 13, nbuf, 5);
+    ui_print_map(0x9800U, 15, 13, "FT", 5);
 
     ui_print_map(0x9800U, 2, 15, "A: RIDE AGAIN", 6);
     ui_print_map(0x9800U, 2, 16, "B: TITLE SCREEN", 5);

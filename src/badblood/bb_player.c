@@ -132,6 +132,7 @@ void player_update(uint8_t keys, uint8_t keys_pressed) BANKED {
     if (g_player.callout_timer > 0) g_player.callout_timer--;
     if (g_player.sparkle_timer > 0) g_player.sparkle_timer--;
     if (g_player.roost_timer   > 0) g_player.roost_timer--;
+    if (g_player.land_timer    > 0) g_player.land_timer--;
     if (g_player.invuln_timer  > 0) g_player.invuln_timer--;
     if (g_player.preload_timer > 0) g_player.preload_timer--;
     if (g_player.pedal_anim    > 0) g_player.pedal_anim--;
@@ -427,6 +428,9 @@ void player_update(uint8_t keys, uint8_t keys_pressed) BANKED {
                 g_player.flow = (g_player.flow + 8 > 64) ? 64 : (g_player.flow + 8);
                 g_player.roost_timer = 8;
             }
+            /* Landing compression: suspension squash for a few frames,
+             * deeper the longer the air was. */
+            if (g_player.air_frames >= 8) g_player.land_timer = 6;
             g_player.whipping = 0;
             g_player.whip_charged = 0;
             g_player.whip_frames = 0;

@@ -34,6 +34,7 @@ typedef struct {
     uint8_t  shake_timer;
     uint8_t  sparkle_timer;  /* >0 after stomped whip / clean hop */
     uint8_t  roost_timer;    /* >0 while drifting or carving hard */
+    uint8_t  land_timer;     /* >0 for a few frames after touchdown (squash) */
 
     /* Run telemetry & stats */
     uint8_t  mode;           /* MODE_RIVAL or MODE_TIMEATTACK */

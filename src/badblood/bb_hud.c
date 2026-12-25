@@ -183,6 +183,17 @@ void hud_update(void) BANKED {
             uint8_t ag = (uint8_t)((gap < 0) ? -gap : gap);
             write_2d(&hud_row1[17], ag);
             hud_row1[19] = font_char_to_tile('M');
+        } else if (g_player.player_y > 0) {
+            /* Airborne: live air timer sells the hang time — "AIR 1.2S" */
+            uint8_t tenths = (uint8_t)(g_player.air_frames / 6U);
+            hud_row1[12] = font_char_to_tile('A');
+            hud_row1[13] = font_char_to_tile('I');
+            hud_row1[14] = font_char_to_tile('R');
+            hud_row1[15] = FONT_TILE_SPACE;
+            hud_row1[16] = font_char_to_tile((char)('0' + (tenths / 10U)));
+            hud_row1[17] = font_char_to_tile('.');
+            hud_row1[18] = font_char_to_tile((char)('0' + (tenths % 10U)));
+            hud_row1[19] = font_char_to_tile('S');
         } else {
             /* Show live slope state label: UPHILL / FLAT / CHUTE! */
             const char *lbl = (sl > 2) ? "UPHILL!" : ((sl >= -6) ? "FLAT   " : ((sl <= -34) ? "CHUTE!!" : "DOWNHL "));

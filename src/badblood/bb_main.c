@@ -78,6 +78,10 @@ static void run_gameplay(uint8_t mode) {
             g_player.shake_y,
             g_player.speed_fp
         );
+        /* Depth bands arm when the race goes live: during the countdown
+         * the LYC palette chain stays off so the start sequence keeps
+         * the original frame pacing. */
+        if (g_player.countdown > 0) bb_raster_set_band_lines(0, 0, 0);
 
         sprites_render_gameplay();
 

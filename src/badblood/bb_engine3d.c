@@ -2,6 +2,7 @@
 #include <gb/gb.h>
 #include "bb_engine3d.h"
 #include "bb_raster.h"
+#include "bb_gfx_data.h"
 
 /* ASM span/sky filler interface (from raster_isr.s) */
 extern uint8_t span_buf_hi;
@@ -24,6 +25,11 @@ extern uint8_t sky_s_mtn;
 extern uint8_t sky_s_for;
 extern int8_t  sky_bg_y0;
 extern void asm_fill_sky(void);
+
+/* NOTE: depth shading is done with ZERO per-frame cost via per-row
+ * palette attributes in the road tilemap (see bb_gfx_road.c): far rows
+ * use a hazed palette, near rows the rich one. An earlier per-scanline
+ * BCPD palette-split version cost ~1 frame/iteration and was removed. */
 
 /* Fast Structure-of-Arrays (SoA) projected 3D state */
 int16_t  proj_sx[TRAIL_Z_STEPS];
@@ -90,6 +96,68 @@ static uint8_t scale_w_row(uint8_t r, uint8_t wcls) {
     return r;
 }
 
+/* ---- Depth-band palette shading via chained LYC splits ----
+ * band_data (in bb_raster_isr.s) holds 4 slots x (pal2 + pal4):
+ * slot 0 = original palettes (restored at line 15 for the sky),
+ * slot 1 = far (heavy haze), slot 2 = mid, slot 3 = near (+ valley warm).
+ * The STAT ISR streams a slot into palette RAM when its LYC line hits —
+ * zero per-scanline cost. Palette data depends only on the descent
+ * "warm" step, so it is refilled only when that changes. */
+extern uint8_t band_data[64];
+
+#define HAZE_R 19
+#define HAZE_G 24
+#define HAZE_B 26
+
+static uint16_t shade_toward_haze(uint16_t c, uint8_t frac8, int16_t warm) {
+    /* Multiply-free lerp: channels 0..31, diffs fit int8. */
+    int8_t r = (int8_t)(c & 0x1FU);
+    int8_t g = (int8_t)((c >> 5) & 0x1FU);
+    int8_t b = (int8_t)((c >> 10) & 0x1FU);
+    int8_t d;
+    d = (int8_t)(HAZE_R - r); if (frac8 == 5U) d = (int8_t)(((d << 2) + d) >> 3); else if (frac8 == 3U) d = (int8_t)(((d << 1) + d) >> 3); else d = 0;
+    r = (int8_t)(r + d);
+    d = (int8_t)(HAZE_G - g); if (frac8 == 5U) d = (int8_t)(((d << 2) + d) >> 3); else if (frac8 == 3U) d = (int8_t)(((d << 1) + d) >> 3); else d = 0;
+    g = (int8_t)(g + d);
+    d = (int8_t)(HAZE_B - b); if (frac8 == 5U) d = (int8_t)(((d << 2) + d) >> 3); else if (frac8 == 3U) d = (int8_t)(((d << 1) + d) >> 3); else d = 0;
+    b = (int8_t)(b + d);
+    r = (int8_t)(r + warm);
+    b = (int8_t)(b - warm);
+    if (r < 0) r = 0; else if (r > 31) r = 31;
+    if (g < 0) g = 0; else if (g > 31) g = 31;
+    if (b < 0) b = 0; else if (b > 31) b = 31;
+    return (uint16_t)((uint8_t)r | ((uint16_t)(uint8_t)g << 5) | ((uint16_t)(uint8_t)b << 10));
+}
+
+static void band_fill_slot(uint8_t slot, uint8_t frac8, int16_t warm) {
+    uint8_t *d = &band_data[slot * 16U];
+    for (uint8_t i = 0; i < 4U; i++) {
+        uint16_t c = shade_toward_haze(pal_game_bg[8U + i], frac8, warm);
+        d[i * 2U]      = (uint8_t)(c & 0xFFU);
+        d[i * 2U + 1U] = (uint8_t)(c >> 8);
+        c = shade_toward_haze(pal_game_bg[16U + i], frac8, warm);
+        d[8U + i * 2U]      = (uint8_t)(c & 0xFFU);
+        d[8U + i * 2U + 1U] = (uint8_t)(c >> 8);
+    }
+}
+
+static int8_t band_last_warm = -1;
+
+static void compute_band_palettes(uint16_t elev_ft, uint8_t horiz) {
+    int16_t warm = (int16_t)((1645U - elev_ft) >> 6);   /* 0..6 */
+    if (warm > 6) warm = 6;
+    if ((int8_t)warm != band_last_warm) {
+        band_last_warm = (int8_t)warm;
+        band_fill_slot(0, 0, 0);
+        band_fill_slot(1, 5, warm >> 1);
+        band_fill_slot(2, 3, warm >> 1);
+        band_fill_slot(3, 0, warm);
+    }
+    uint8_t l3 = (uint8_t)(horiz + 44U);
+    bb_raster_set_band_lines(horiz, (uint8_t)(horiz + 20U),
+                             (l3 > 143U) ? 0U : l3);
+}
+
 /* Ultra-fast ASM signed (m_val * m_s7) >> 7 (from raster_isr.s) */
 extern int16_t m_val;
 extern uint8_t m_s7;
@@ -133,10 +201,12 @@ void engine3d_render(
     bg_mtn_scroll    += (uint16_t)(curve_pan >> 1);
     bg_sky_scroll    += (uint16_t)((curve_pan >> 2) + 2);
 
-    /* Base horizon Y: -47% chute -> ~46; avg -19% -> ~56; +10% crest -> ~67 */
-    r_base_horizon = 62 + ((r_cam_slope * 3) >> 3) + shake_y;
-    if (r_base_horizon < 40) r_base_horizon = 40;
-    if (r_base_horizon > 72) r_base_horizon = 72;
+    /* Base horizon Y: stronger pitch so crests/drops read as ELEVATION.
+     * -47% chute -> ~38 (nose down, valley opens below); avg -19% -> ~53;
+     * +10% crest -> ~67 (nose up). Was gain 3/8 clamped 40..72. */
+    r_base_horizon = 62 + (r_cam_slope >> 1) + shake_y;
+    if (r_base_horizon < 34) r_base_horizon = 34;
+    if (r_base_horizon > 78) r_base_horizon = 78;
 
     r_scx_buf = bb_raster_back_scx();
     r_scy_buf = bb_raster_back_scy();
@@ -332,6 +402,9 @@ void engine3d_render(
     sky_s_for = (uint8_t)(bg_forest_scroll >> 8) + (uint8_t)r_shake_x;
     sky_bg_y0 = (int8_t)(96 - (int16_t)(horiz - 16));
     asm_fill_sky();
+
+    /* Atmospheric depth bands (LYC palette splits, latched at VBL) */
+    compute_band_palettes(cur_seg->elevation_ft, horiz);
 
     bb_raster_commit(horiz);
 }

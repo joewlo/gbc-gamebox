@@ -26,6 +26,15 @@
 .globl _span_step_w_hi
 .globl _asm_fill_road_span
 
+; Depth-band palette splits (atmospheric perspective) via chained LYC:
+; band_data[slot*16 + 0..7]   = BG pal 2 bytes for slot (0=original,1=far,2=mid,3=near)
+; band_data[slot*16 + 8..15]  = BG pal 4 bytes for slot
+; band_line_act[i] = scanline at which slot i+1 fires (0 = disabled)
+; band_idx = chain state (0 = awaiting line 15)
+.globl _band_data
+.globl _band_line_act
+.globl _band_idx
+
 ; Fast ASM sky fill parameters
 .globl _sky_horiz
 .globl _sky_s_sky
@@ -46,6 +55,10 @@ _raster_active_horizon:: .ds 1
 _raster_lcdc_sky::       .ds 1
 _raster_lcdc_road::      .ds 1
 _raster_enabled::        .ds 1
+
+_band_data::             .ds 64
+_band_line_act::         .ds 3
+_band_idx::              .ds 1
 
 _span_buf_hi::           .ds 1
 _span_y_bot::            .ds 1
@@ -104,7 +117,7 @@ _bb_raster_stat_isr::
     jr   nz, .check_horizon
     ld   a, (_raster_lcdc_sky)
     ldh  (0x40), a
-    jr   .done
+    jp   .done
 
 .check_horizon:
     ld   a, (_raster_active_horizon)
@@ -116,16 +129,95 @@ _bb_raster_stat_isr::
 .check_end:
     ld   a, l
     cp   #143
-    jr   c, .done
+    jp   c, .done
 
 .disable_stat:
     xor  a
     ldh  (0x41), a
-    jr   .done
+    jp   .done
 
 .enable_hblank:
+    ; Entered via LYC (STAT mode != 0): line 15 = frame start (restore
+    ; original palettes, arm band chain); a band line = palette split.
+    ldh  a, (0x44)              ; LY
+    cp   #15
+    jr   nz, .lyc_band
+    xor  a                      ; slot 0 = original palettes
+    call .band_write
+    ld   a, (_band_line_act)    ; line for slot 1
+    or   a
+    jr   z, .lyc_hud_only
+    ldh  (0x45), a              ; LYC = band line 1
+    ld   a, #1
+    ld   (_band_idx), a
+    ld   a, #0x48               ; STAT: LYC + Mode 0 sources
+    ldh  (0x41), a
+    jr   .done
+.lyc_band:
+    ld   a, (_band_idx)
+    or   a
+    jr   z, .lyc_hud_only
+    call .band_write            ; A = slot = band_idx
+    ld   a, (_band_idx)
+    cp   #3
+    jr   nc, .lyc_chain_end
+    ld   hl, #_band_line_act    ; next line = act[idx] (slot idx+1)
+    add  a, l
+    ld   l, a
+    ld   a, #0
+    adc  a, h
+    ld   h, a
+    ld   a, (hl)
+    or   a
+    jr   z, .lyc_chain_end
+    ldh  (0x45), a              ; LYC = next band line
+    ld   a, (_band_idx)
+    inc  a
+    ld   (_band_idx), a
+    ld   a, #0x48
+    ldh  (0x41), a
+    jr   .done
+.lyc_chain_end:
+    xor  a
+    ld   (_band_idx), a
+.lyc_hud_only:
     ld   a, #0x08               ; Mode 0 HBlank IRQ only
     ldh  (0x41), a
+    jr   .done
+
+; .band_write: A = slot (0..3). Streams slot's pal 2 + pal 4 (16 bytes)
+; from _band_data into palette RAM via BCPS/BCPD auto-increment.
+; Runs at Mode 2 (LYC entry) where palette RAM is writable. Clobbers BC, HL.
+.band_write:
+    push bc
+    add  a, a
+    add  a, a
+    add  a, a
+    add  a, a                   ; slot * 16
+    ld   hl, #_band_data
+    add  a, l
+    ld   l, a
+    ld   a, #0
+    adc  a, h
+    ld   h, a
+    ld   a, #0x90               ; BCPS: auto-inc + palette 2 index 16
+    ldh  (0x68), a
+    ld   b, #8
+.bw_loop1:
+    ld   a, (hl+)
+    ldh  (0x69), a
+    dec  b
+    jr   nz, .bw_loop1
+    ld   a, #0xA0               ; BCPS: auto-inc + palette 4 index 32
+    ldh  (0x68), a
+    ld   b, #8
+.bw_loop2:
+    ld   a, (hl+)
+    ldh  (0x69), a
+    dec  b
+    jr   nz, .bw_loop2
+    pop  bc
+    ret
 
 .done:
     pop  hl

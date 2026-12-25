@@ -18,6 +18,17 @@ volatile uint8_t bb_frame_counter = 0;
 static volatile uint8_t vbl_prev_joy = 0;
 static volatile uint8_t vbl_pressed_latch = 0;
 
+/* Depth-band palette split lines (LYC chain in bb_raster_isr.s) */
+extern uint8_t band_line_act[3];
+extern uint8_t band_idx;
+static volatile uint8_t band_line_pend[3];
+
+void bb_raster_set_band_lines(uint8_t l1, uint8_t l2, uint8_t l3) {
+    band_line_pend[0] = l1;
+    band_line_pend[1] = l2;
+    band_line_pend[2] = l3;
+}
+
 void bb_vbl_isr(void) {
     vbl_tick = 1;
     bb_frame_counter++;
@@ -32,6 +43,10 @@ void bb_vbl_isr(void) {
             raster_active_horizon = ready_horizon;
             swap_pending = 0;
         }
+        band_line_act[0] = band_line_pend[0];
+        band_line_act[1] = band_line_pend[1];
+        band_line_act[2] = band_line_pend[2];
+        band_idx = 0;
         SCX_REG = 0;
         SCY_REG = 0;
         LCDC_REG = RASTER_LCDC_HUD;
